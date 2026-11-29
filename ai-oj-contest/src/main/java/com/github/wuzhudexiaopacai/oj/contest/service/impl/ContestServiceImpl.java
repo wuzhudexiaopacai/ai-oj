@@ -8,6 +8,7 @@ import com.github.wuzhudexiaopacai.oj.api.feign.JudgeFeignClient;
 import com.github.wuzhudexiaopacai.oj.common.core.dto.LoginUser;
 import com.github.wuzhudexiaopacai.oj.common.core.enums.ContestStatusEnum;
 import com.github.wuzhudexiaopacai.oj.common.core.exception.Asserts;
+import com.github.wuzhudexiaopacai.oj.common.core.exception.BizException;
 import com.github.wuzhudexiaopacai.oj.common.core.result.Result;
 import com.github.wuzhudexiaopacai.oj.common.web.result.PageResult;
 import com.github.wuzhudexiaopacai.oj.api.dto.ContestRuntimeDTO;
@@ -30,6 +31,7 @@ import com.github.wuzhudexiaopacai.oj.contest.websocket.ContestWsPushService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -93,6 +95,11 @@ public class ContestServiceImpl implements ContestService {
      * 单场比赛题目数量上限（display_id A~Z）
      */
     private static final int MAX_PROBLEM_COUNT = 26;
+
+    /**
+     * 绑定题目时 display_id 撞唯一键的最大重试次数（并发绑定重算题号）
+     */
+    private static final int MAX_BIND_RETRY = 3;
 
     /**
      * 比赛题目状态：已通过
@@ -357,20 +364,34 @@ public class ContestServiceImpl implements ContestService {
                 .eq(ContestProblem::getContestId, contestId)
                 .eq(ContestProblem::getProblemId, bindDTO.getProblemId()));
         Asserts.isTrue(duplicate == 0, "题目已绑定到该比赛");
-        Long count = contestProblemMapper.selectCount(new LambdaQueryWrapper<ContestProblem>()
-                .eq(ContestProblem::getContestId, contestId));
-        Asserts.isTrue(count < MAX_PROBLEM_COUNT, "比赛题目数量已达上限");
-        ContestProblem contestProblem = new ContestProblem();
-        contestProblem.setContestId(contestId);
-        contestProblem.setProblemId(bindDTO.getProblemId());
-        // display_id 按已有数量自动生成 A/B/C...
-        contestProblem.setDisplayId(String.valueOf((char) ('A' + count.intValue())));
-        contestProblem.setTitle(bindDTO.getTitle() == null ? "" : bindDTO.getTitle());
-        contestProblem.setScore(bindDTO.getScore() == null ? 0 : bindDTO.getScore());
-        contestProblem.setSort(count.intValue());
-        contestProblemMapper.insert(contestProblem);
-        evictDetailCache(contestId);
-        return contestProblem.getId();
+        // display_id/sort 按当前已绑定数量生成，并发绑定时可能撞 uk_contest_display 唯一键：
+        // 捕获冲突后重算题号重试（InnoDB 唯一键冲突只回滚当前语句，不影响本事务后续重试），
+        // 重试耗尽仍冲突才返回友好错误，而不是 500 系统错误
+        for (int attempt = 1; ; attempt++) {
+            Long count = contestProblemMapper.selectCount(new LambdaQueryWrapper<ContestProblem>()
+                    .eq(ContestProblem::getContestId, contestId));
+            Asserts.isTrue(count < MAX_PROBLEM_COUNT, "比赛题目数量已达上限");
+            ContestProblem contestProblem = new ContestProblem();
+            contestProblem.setContestId(contestId);
+            contestProblem.setProblemId(bindDTO.getProblemId());
+            // display_id 按已有数量自动生成 A/B/C...
+            contestProblem.setDisplayId(String.valueOf((char) ('A' + count.intValue())));
+            contestProblem.setTitle(bindDTO.getTitle() == null ? "" : bindDTO.getTitle());
+            contestProblem.setScore(bindDTO.getScore() == null ? 0 : bindDTO.getScore());
+            contestProblem.setSort(count.intValue());
+            try {
+                contestProblemMapper.insert(contestProblem);
+                evictDetailCache(contestId);
+                return contestProblem.getId();
+            } catch (DuplicateKeyException e) {
+                if (attempt >= MAX_BIND_RETRY) {
+                    log.warn("比赛绑定题目题号分配冲突 contestId={} problemId={} attempts={}",
+                            contestId, bindDTO.getProblemId(), attempt);
+                    throw new BizException("赛中题号分配冲突，请重试");
+                }
+                log.debug("绑定题目撞 uk_contest_display，重算题号重试 contestId={} attempt={}", contestId, attempt);
+            }
+        }
     }
 
     @Override
