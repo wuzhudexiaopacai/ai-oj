@@ -10,6 +10,13 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.client.reactive.JdkClientHttpConnector;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.reactive.function.client.WebClient;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
 
 /**
  * AI 服务配置入口（Spring AI Alibaba / DashScope 模型装配 + 全局兜底系统提示词）。
@@ -41,10 +48,24 @@ public class AiConfig {
     @Bean
     @RefreshScope
     public ChatModel dashScopeChatModel(AiModelProperties properties) {
+        Duration connectTimeout = Duration.ofMillis(properties.getConnectTimeoutMs());
+        // 同步客户端（call()：AI 任务、AI 出题等一次性响应）必须配连接/读取超时：
+        // 模型侧挂起时若无读超时，AI 异步任务的 MQ 消费线程会被永久阻塞
+        HttpClient syncHttpClient = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(syncHttpClient);
+        requestFactory.setReadTimeout(Duration.ofMillis(properties.getReadTimeoutMs()));
+        RestClient.Builder restClientBuilder = RestClient.builder().requestFactory(requestFactory);
+        // 流式客户端（stream()：SSE）只配连接超时；流式是长连接持续读，不能设整体读超时，
+        // 读取挂起由 SSE 180s 超时兜底释放
+        HttpClient streamHttpClient = HttpClient.newBuilder().connectTimeout(connectTimeout).build();
+        WebClient.Builder webClientBuilder = WebClient.builder()
+                .clientConnector(new JdkClientHttpConnector(streamHttpClient));
         DashScopeApi api = DashScopeApi.builder()
                 .apiKey(properties.getApiKey())
                 .baseUrl(properties.getBaseUrl())
                 .workSpaceId(properties.getWorkSpaceId())
+                .restClientBuilder(restClientBuilder)
+                .webClientBuilder(webClientBuilder)
                 .build();
         AiModelProperties.Chat.Options options = properties.getChat().getOptions();
         DashScopeChatOptions chatOptions = DashScopeChatOptions.builder()

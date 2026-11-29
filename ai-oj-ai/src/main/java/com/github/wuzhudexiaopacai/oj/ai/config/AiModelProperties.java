@@ -32,6 +32,19 @@ public class AiModelProperties {
     private String workSpaceId;
 
     /**
+     * HTTP 连接超时（毫秒）：建立到 DashScope 的 TCP 连接
+     */
+    private Integer connectTimeoutMs = 10_000;
+
+    /**
+     * 同步调用读取超时（毫秒）：作用于 call()（AI 任务、AI 出题等一次性响应）。
+     * 防止模型侧挂起导致 MQ 消费线程被永久阻塞；流式 stream() 不使用该值
+     * （流式是长连接持续读，整体读超时由 SSE 180s 超时兜底）。
+     * 默认 120s，需覆盖 AI 出题长 JSON 的生成耗时，可按需调大。
+     */
+    private Integer readTimeoutMs = 120_000;
+
+    /**
      * 对话参数
      */
     private Chat chat = new Chat();
