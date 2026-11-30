@@ -4,6 +4,7 @@ import com.github.wuzhudexiaopacai.oj.common.core.exception.BizException;
 import com.github.wuzhudexiaopacai.oj.common.core.result.Result;
 import com.github.wuzhudexiaopacai.oj.common.core.result.ResultCode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
@@ -61,6 +62,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NoResourceFoundException.class)
     public Result<Void> handleNoResource(NoResourceFoundException e) {
         return Result.failed(ResultCode.NOT_FOUND);
+    }
+
+    /**
+     * 唯一键冲突：并发重复写入（注册、初始化、幂等兜底等）时返回 409 而非 500，
+     * 未显式捕获唯一键冲突的写接口也能得到可理解的提示
+     */
+    @ExceptionHandler(DuplicateKeyException.class)
+    public Result<Void> handleDuplicateKey(DuplicateKeyException e) {
+        log.warn("唯一键冲突：{}", e.getMessage());
+        return Result.failed(ResultCode.CONFLICT.getCode(), "数据已存在，请勿重复提交");
     }
 
     @ExceptionHandler(Exception.class)
