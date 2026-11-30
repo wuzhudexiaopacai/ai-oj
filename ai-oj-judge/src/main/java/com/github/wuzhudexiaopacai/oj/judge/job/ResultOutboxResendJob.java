@@ -77,8 +77,11 @@ public class ResultOutboxResendJob extends QuartzJobBean {
         try {
             message = objectMapper.readValue(outbox.getPayload(), JudgeResultMessage.class);
         } catch (Exception e) {
-            // 脏数据不应阻塞其他记录补投
-            markRetry(outbox, e);
+            // 消息体损坏属于永久性错误，重试只会无限刷日志：标记已放弃，保留记录供人工排查，
+            // 同时继续处理后续记录，不影响其他待投递结果
+            outbox.setStatus(JudgeOutbox.STATUS_FAILED);
+            judgeOutboxMapper.updateById(outbox);
+            log.error("Outbox 消息体损坏，标记已放弃 submitId={}", outbox.getSubmitId(), e);
             return true;
         }
         try {

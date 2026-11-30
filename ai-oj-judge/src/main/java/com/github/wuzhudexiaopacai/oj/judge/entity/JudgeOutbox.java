@@ -32,6 +32,11 @@ public class JudgeOutbox extends BaseEntity {
     public static final int STATUS_SENT = 1;
 
     /**
+     * 已放弃：消息体损坏等永久性错误，重试无意义，保留记录供排查
+     */
+    public static final int STATUS_FAILED = 2;
+
+    /**
      * 提交业务 ID（幂等键）
      */
     private String submitId;
@@ -42,7 +47,7 @@ public class JudgeOutbox extends BaseEntity {
     private String payload;
 
     /**
-     * 投递状态：0 待投递 1 已投递
+     * 投递状态：0 待投递 1 已投递 2 已放弃（消息体损坏，不再重试）
      */
     private Integer status;
 

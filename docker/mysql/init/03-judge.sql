@@ -95,7 +95,7 @@ CREATE TABLE judge_outbox (
     id              BIGINT       NOT NULL,
     submit_id       VARCHAR(64)  NOT NULL COMMENT '提交业务 ID（幂等键）',
     payload         TEXT         NOT NULL COMMENT '待投递的结果消息 JSON',
-    status          TINYINT      NOT NULL DEFAULT 0 COMMENT '0待投递 1已投递',
+    status          TINYINT      NOT NULL DEFAULT 0 COMMENT '0待投递 1已投递 2已放弃（消息体损坏）',
     retry_count     INT          NOT NULL DEFAULT 0 COMMENT '已重试次数',
     next_retry_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '下次重试时间（退避）',
     create_time     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,

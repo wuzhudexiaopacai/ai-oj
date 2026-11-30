@@ -94,7 +94,7 @@ class ResultOutboxResendJobTest {
     }
 
     @Test
-    void malformedPayloadShouldNotAbortBatch() throws Exception {
+    void malformedPayloadShouldBeAbandonedWithoutRetry() throws Exception {
         JudgeOutbox broken = outboxOf("submit-1");
         broken.setPayload("not-a-json");
         JudgeOutbox healthy = outboxOf("submit-2");
@@ -102,9 +102,10 @@ class ResultOutboxResendJobTest {
 
         resultOutboxResendJob.executeInternal(null);
 
-        // 脏数据只退避自身，后续记录继续补投
-        assertEquals(1, broken.getRetryCount());
-        assertEquals(JudgeOutbox.STATUS_PENDING, broken.getStatus());
+        // 消息体损坏属于永久错误：标记已放弃（不再重试），后续记录继续补投
+        assertEquals(JudgeOutbox.STATUS_FAILED, broken.getStatus());
+        assertEquals(0, broken.getRetryCount());
+        verify(judgeOutboxMapper).updateById(broken);
         assertEquals(JudgeOutbox.STATUS_SENT, healthy.getStatus());
     }
 
