@@ -425,6 +425,9 @@ watch(
       // 切题时复位旧提交的 loading 状态，避免新题目的「提交」按钮一直转圈；
       // 旧 pollResult 轮询拿到数据后会因路由校验失败而静默退出
       submitting.value = false
+      // 同理：自测运行中切题时复位 running，否则新题目「运行」按钮会卡在 loading，
+      // 必须等旧请求 finally 才能解锁（旧请求慢/挂起时一直卡）
+      running.value = false
       load()
     }
   }
