@@ -15,10 +15,14 @@ import 'monaco-editor/esm/vs/basic-languages/go/go.contribution'
 import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution'
 
 import { useThemeStore } from '@/stores/theme'
+import { registerCompletionProviders } from '@/utils/monacoCompletion'
 
 self.MonacoEnvironment = {
   getWorker: () => new editorWorker()
 }
+
+// 模块加载即注册关键字/snippet 补全（幂等，多个编辑器实例共享）
+registerCompletionProviders(monaco)
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
