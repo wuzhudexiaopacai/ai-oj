@@ -64,6 +64,73 @@
             <el-button class="btn-ghost" text size="small" @click="resetCode">重置代码</el-button>
           </div>
           <CodeEditor v-model="code" :language="monacoLanguage" :height="editorHeight" />
+
+          <!-- 自测面板：默认折叠，展开后填 stdin 点「运行」即可，不影响提交记录 -->
+          <div class="run-panel">
+            <div class="run-panel-header" @click="runPanelOpen = !runPanelOpen">
+              <el-icon class="run-caret" :class="{ open: runPanelOpen }"><ArrowRight /></el-icon>
+              <span class="run-panel-title">自测运行</span>
+              <span class="run-panel-tip oj-muted">自定义输入，不产生提交记录</span>
+            </div>
+            <div v-show="runPanelOpen" class="run-panel-body">
+              <div class="run-input-head">
+                <span class="run-input-label">标准输入（stdin）</span>
+                <el-button
+                  v-if="problem?.samples?.length"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="loadSampleInput"
+                >
+                  载入示例输入
+                </el-button>
+              </div>
+              <el-input
+                v-model="runInput"
+                type="textarea"
+                :rows="3"
+                placeholder="在此输入程序运行时的标准输入，可为空"
+                class="run-input"
+              />
+              <div class="run-actions">
+                <el-button
+                  class="btn-run"
+                  :loading="running"
+                  :disabled="!problem"
+                  @click="onRun"
+                >
+                  {{ running ? '运行中…' : '运行' }}
+                </el-button>
+              </div>
+
+              <!-- 自测结果 -->
+              <div v-if="runResult" class="run-result">
+                <div class="run-result-head">
+                  <JudgeStatusTag :status="runResult.status" />
+                  <span v-if="runResult.timeUsed != null" class="oj-muted">耗时 {{ runResult.timeUsed }} ms</span>
+                  <span v-if="runResult.memoryUsed != null" class="oj-muted">内存 {{ formatMemory(runResult.memoryUsed) }}</span>
+                </div>
+                <div v-if="runResult.output" class="run-block">
+                  <div class="case-label oj-copy-slot">
+                    <span>标准输出</span>
+                    <CopyButton :text="runResult.output" />
+                  </div>
+                  <pre class="case-pre">{{ runResult.output }}</pre>
+                </div>
+                <div v-if="runResult.errorMessage" class="run-block">
+                  <div class="case-label oj-copy-slot">
+                    <span>错误信息</span>
+                    <CopyButton :text="runResult.errorMessage" />
+                  </div>
+                  <pre class="case-pre error">{{ runResult.errorMessage }}</pre>
+                </div>
+                <div v-if="!runResult.output && !runResult.errorMessage" class="oj-muted run-empty">
+                  （无输出）
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="editor-actions">
             <el-button class="btn-ai" text :icon="MagicStick" @click="assistant.show()">AI 助手</el-button>
             <el-button
@@ -141,9 +208,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { MagicStick } from '@element-plus/icons-vue'
+import { MagicStick, ArrowRight } from '@element-plus/icons-vue'
 import { getProblemDetail } from '@/api/modules/problem'
-import { submitCode, getSubmission } from '@/api/modules/judge'
+import { submitCode, getSubmission, runCode } from '@/api/modules/judge'
 import { LANGUAGES, CODE_TEMPLATES, languageOf, NON_TERMINAL_STATUS } from '@/utils/oj'
 import { formatMemory } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
@@ -172,6 +239,12 @@ const editorHeight = Math.max(320, Math.floor(window.innerHeight * 0.55))
 const submitting = ref(false)
 const result = ref(null)
 const submissionsRef = ref(null)
+
+// 自测面板状态（与提交结果完全独立，不污染 result/submitting）
+const runPanelOpen = ref(false)
+const runInput = ref('')
+const running = ref(false)
+const runResult = ref(null)
 
 let pollTimer = null
 
@@ -232,6 +305,44 @@ function resetCode() {
   code.value = CODE_TEMPLATES[language.value] || ''
 }
 
+/** 载入第一组示例输入到 stdin，减少手抄 */
+function loadSampleInput() {
+  runInput.value = problem.value?.samples?.[0]?.input || ''
+}
+
+/** 自测运行：调用后端 /judge/run，结果只展示，不入库不刷新提交列表 */
+async function onRun() {
+  if (!userStore.isLogin) {
+    ElMessage.warning('请先登录后再运行')
+    router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+  if (!code.value.trim()) {
+    ElMessage.warning('请先编写代码')
+    return
+  }
+  running.value = true
+  runResult.value = null
+  // 快照当前路由上的题目 ID（不取 problem.value.id，避免后端 Long 雪花 ID 经 JSON 解析丢精度后误判）
+  // 若用户切题后请求才返回，旧结果不应写到新题目的自测面板
+  const routeIdAtRun = String(route.params.id)
+  try {
+    const data = await runCode({
+      problemId: problem.value.id,
+      language: language.value,
+      code: code.value,
+      input: runInput.value || ''
+    })
+    if (String(route.params.id) === routeIdAtRun) {
+      runResult.value = data
+    }
+  } catch {
+    // 全局 request 拦截器已弹错，这里只复位 loading
+  } finally {
+    running.value = false
+  }
+}
+
 async function onSubmit() {
   if (!userStore.isLogin) {
     ElMessage.warning('请先登录后再提交')
@@ -258,21 +369,26 @@ async function onSubmit() {
     ElMessage.success('提交成功，评测中…')
     // 提交成功后立即刷新提交记录列表，无需用户手动刷新页面
     submissionsRef.value?.refresh()
-    pollResult(submitId)
+    pollResult(submitId, String(route.params.id))
   } catch {
     submitting.value = false
   }
 }
 
-/** 轮询评测结果直到终态（PENDING/COMPILING/JUDGING 为非终态） */
-function pollResult(submitId) {
+/** 轮询评测结果直到终态（PENDING/COMPILING/JUDGING 为非终态）；
+ * 入口快照当前路由题目 ID，结果返回时校验——切题后旧提交的轮询结果不再写入新题目的结果卡片 */
+function pollResult(submitId, routeIdAtSubmit) {
   clearTimeout(pollTimer)
   pollTimer = setTimeout(async () => {
     try {
       const data = await getSubmission(submitId)
+      if (String(route.params.id) !== routeIdAtSubmit) {
+        // 用户已切题：静默退出，不写 result、不继续轮询；submitting 由切题 watch 复位
+        return
+      }
       result.value = data
       if (NON_TERMINAL_STATUS.includes(data.status)) {
-        pollResult(submitId)
+        pollResult(submitId, routeIdAtSubmit)
       } else {
         submitting.value = false
         // 出终态后同步列表里的状态/耗时，避免列表仍显示「评测中」
@@ -304,6 +420,11 @@ watch(
   (id) => {
     if (id) {
       result.value = null
+      runResult.value = null
+      runInput.value = ''
+      // 切题时复位旧提交的 loading 状态，避免新题目的「提交」按钮一直转圈；
+      // 旧 pollResult 轮询拿到数据后会因路由校验失败而静默退出
+      submitting.value = false
       load()
     }
   }
@@ -418,6 +539,106 @@ watch(
 
 .editor-card {
   padding: 12px;
+}
+
+/* ============ 自测面板 ============ */
+.run-panel {
+  margin-top: 10px;
+  border: 1px solid var(--oj-border);
+  border-radius: var(--oj-radius);
+  background: var(--oj-bg-fill);
+}
+
+.run-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--oj-duration-fast) var(--oj-ease-out);
+}
+.run-panel-header:hover {
+  background: var(--oj-code-bg);
+}
+
+.run-caret {
+  transition: transform var(--oj-duration-fast) var(--oj-ease-out);
+  font-size: 12px;
+  color: var(--oj-text-secondary);
+}
+.run-caret.open {
+  transform: rotate(90deg);
+}
+
+.run-panel-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.run-panel-tip {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.run-panel-body {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--oj-border);
+  background: var(--oj-card-bg, transparent);
+}
+
+.run-input-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.run-input-label {
+  font-size: 12px;
+  color: var(--oj-text-secondary);
+}
+
+.run-input :deep(textarea) {
+  font-family: 'JetBrains Mono', Consolas, 'Courier New', monospace;
+  font-size: 12.5px;
+}
+
+.run-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.btn-run {
+  min-width: 88px;
+}
+
+.run-result {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--oj-border);
+}
+
+.run-result-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.run-block + .run-block {
+  margin-top: 10px;
+}
+
+.case-pre.error {
+  color: var(--oj-danger);
+}
+
+.run-empty {
+  font-size: 12px;
+  padding: 4px 0;
 }
 
 .editor-toolbar {

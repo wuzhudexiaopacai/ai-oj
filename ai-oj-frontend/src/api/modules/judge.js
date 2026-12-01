@@ -6,6 +6,17 @@ export function submitCode(data) {
 }
 
 /**
+ * 自测运行（不入库、不产生提交记录）
+ * 后端固定 10s 沙箱超时，编译+网络开销另算，前端超时放宽至 30s
+ *
+ * @param {object} data { problemId?, language, code, input? }
+ * @returns {Promise<{status,statusDesc,output,errorMessage,timeUsed,memoryUsed}>}
+ */
+export function runCode(data) {
+  return request.post('/judge/run', data, { timeout: 30000 })
+}
+
+/**
  * 按 submitId 查询提交详情（含用例明细、编译错误信息）
  * 注意：判题服务 /submission/{id} 只接受数据库主键 ID，前端拿不到，
  * 因此统一使用 /submission/submit/{submitId}
