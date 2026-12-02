@@ -1,0 +1,37 @@
+version: "1.0"
+name: 构建、部署到自有主机
+displayName: 构建、部署到自有主机
+stages:
+- name: 构建
+  displayName: 构建
+  strategy: naturally
+  trigger: auto
+  steps:
+  - step: build@maven
+    name: ""
+    displayName: Gateway Maven 构建
+    jdkVersion: "21"
+    mavenVersion: 3.9.6
+    commands:
+    - mvn clean install -Dmaven.test.skip=true -U -B
+    - cd ai-oj-gateway
+    - mvn package -Dmaven.test.skip=true -U -B
+    artifacts:
+    - name: BUILD_ARTIFACT
+      path:
+      - ./target
+      type: .tar.gz
+    settings: []
+    caches:
+    - "~/.m2"
+    notify: []
+    strategy:
+      retry: "0"
+      resource:
+        cpu: "2"
+        memory: "4"
+triggers:
+  trigger: manual
+notify: []
+strategy:
+  blocking: true
