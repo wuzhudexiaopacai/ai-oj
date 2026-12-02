@@ -5,7 +5,8 @@ stages:
 - name: 构建
   displayName: 构建
   strategy: naturally
-  trigger: auto
+  workspace:
+    persist: true
   steps:
   - step: build@maven
     name: step-clean
@@ -42,7 +43,7 @@ stages:
     dependsOn: step-clean
   - step: build@maven
     name: step-install
-    displayName: 3. mvn install（安装api公共模块）
+    displayName: 3. mvn install（api依赖common，这里会打包安装api）
     jdkVersion: "21"
     mavenVersion: 3.9.6
     commands:
@@ -58,7 +59,11 @@ stages:
         memory: "4"
     dependsOn: step-compile
 triggers:
-  trigger: manual
+  trigger: auto
+  changes:
+  - ai-oj-api/**
+  - ai-oj-common/**
+  - pom.xml
 notify: []
 strategy:
   blocking: true
