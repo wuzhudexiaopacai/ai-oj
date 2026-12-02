@@ -110,6 +110,9 @@
                   <span v-if="runResult.timeUsed != null" class="oj-muted">耗时 {{ runResult.timeUsed }} ms</span>
                   <span v-if="runResult.memoryUsed != null" class="oj-muted">内存 {{ formatMemory(runResult.memoryUsed) }}</span>
                 </div>
+                <div v-if="codeChangedAfterRun" class="run-stale">
+                  结果为运行时刻的代码输出，此后代码已修改，可重新运行查看最新结果
+                </div>
                 <div v-if="runResult.output" class="run-block">
                   <div class="case-label oj-copy-slot">
                     <span>标准输出</span>
@@ -207,11 +210,12 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { MagicStick, ArrowRight } from '@element-plus/icons-vue'
 import { getProblemDetail } from '@/api/modules/problem'
 import { submitCode, getSubmission, runCode } from '@/api/modules/judge'
 import { LANGUAGES, CODE_TEMPLATES, languageOf, NON_TERMINAL_STATUS } from '@/utils/oj'
+import { uuid } from '@/utils/uuid'
 import { formatMemory } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import CodeEditor from '@/components/CodeEditor.vue'
@@ -245,10 +249,17 @@ const runPanelOpen = ref(false)
 const runInput = ref('')
 const running = ref(false)
 const runResult = ref(null)
+// 运行时提交给沙箱的代码快照，用于提示「之后又改了代码」
+const runCodeSnapshot = ref('')
 
 let pollTimer = null
 
 const monacoLanguage = computed(() => languageOf(language.value).monaco)
+
+/** 自测结果返回后又修改了代码：结果对应的是旧代码，提示用户重新运行 */
+const codeChangedAfterRun = computed(
+  () => !!runResult.value && code.value !== runCodeSnapshot.value
+)
 
 /**
  * 失败用例：后端只对普通题目（非比赛）提交回填输入/期望输出，
@@ -279,8 +290,12 @@ function downloadWrongCases() {
   const a = document.createElement('a')
   a.href = url
   a.download = `错误用例-${result.value?.submitId || 'submission'}.txt`
+  // 部分浏览器（Firefox / Safari）要求 <a> 在文档中才触发下载
+  document.body.appendChild(a)
   a.click()
-  URL.revokeObjectURL(url)
+  a.remove()
+  // 同步 revoke 可能让下载在部分浏览器被取消，延迟回收
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 async function load() {
@@ -305,9 +320,21 @@ function resetCode() {
   code.value = CODE_TEMPLATES[language.value] || ''
 }
 
-/** 载入第一组示例输入到 stdin，减少手抄 */
-function loadSampleInput() {
-  runInput.value = problem.value?.samples?.[0]?.input || ''
+/** 载入第一组示例输入到 stdin，减少手抄（已有内容时先确认，避免误覆盖） */
+async function loadSampleInput() {
+  const sample = problem.value?.samples?.[0]?.input || ''
+  if (runInput.value.trim() && runInput.value !== sample) {
+    try {
+      await ElMessageBox.confirm('当前标准输入将被示例覆盖，是否继续？', '提示', {
+        type: 'warning',
+        confirmButtonText: '覆盖',
+        cancelButtonText: '取消'
+      })
+    } catch {
+      return
+    }
+  }
+  runInput.value = sample
 }
 
 /** 自测运行：调用后端 /judge/run，结果只展示，不入库不刷新提交列表 */
@@ -323,6 +350,8 @@ async function onRun() {
   }
   running.value = true
   runResult.value = null
+  // 记录本次运行使用的代码，结果返回后若代码已变化则提示结果对应旧代码
+  runCodeSnapshot.value = code.value
   // 快照当前路由上的题目 ID（不取 problem.value.id，避免后端 Long 雪花 ID 经 JSON 解析丢精度后误判）
   // 若用户切题后请求才返回，旧结果不应写到新题目的自测面板
   const routeIdAtRun = String(route.params.id)
@@ -356,7 +385,8 @@ async function onSubmit() {
   submitting.value = true
   result.value = null
   // 后端要求客户端生成幂等提交标识（@NotBlank），重复提交同一 submitId 会直接命中已有记录
-  const submitId = crypto.randomUUID()
+  // 用 uuid() 而非 crypto.randomUUID()：后者在非安全上下文（http + 局域网 IP）不可用
+  const submitId = uuid()
   try {
     await submitCode({
       submitId,
@@ -422,6 +452,10 @@ watch(
       result.value = null
       runResult.value = null
       runInput.value = ''
+      runCodeSnapshot.value = ''
+      // 取消防旧提交的轮询：其路由校验虽能挡住写入，但没必要再发一次请求
+      clearTimeout(pollTimer)
+      pollTimer = null
       // 切题时复位旧提交的 loading 状态，避免新题目的「提交」按钮一直转圈；
       // 旧 pollResult 轮询拿到数据后会因路由校验失败而静默退出
       submitting.value = false
@@ -621,6 +655,16 @@ watch(
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px dashed var(--oj-border);
+}
+
+/* 结果对应旧代码时的提示条 */
+.run-stale {
+  margin-top: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--oj-warning);
+  background: var(--oj-warning-bg, rgba(230, 162, 60, 0.12));
+  border-radius: var(--oj-radius);
 }
 
 .run-result-head {

@@ -127,6 +127,7 @@ import { getProblemDetail } from '@/api/modules/problem'
 import { getContestDetail } from '@/api/modules/contest'
 import { submitCode, getSubmission } from '@/api/modules/judge'
 import { LANGUAGES, CODE_TEMPLATES, languageOf, NON_TERMINAL_STATUS } from '@/utils/oj'
+import { uuid } from '@/utils/uuid'
 import { formatMemory } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import CodeEditor from '@/components/CodeEditor.vue'
@@ -426,7 +427,8 @@ async function onSubmit() {
   submitting.value = true
   result.value = null
   // 后端以提交标识做幂等控制，重复提交同一 submitId 会直接命中已有记录
-  const submitId = crypto.randomUUID()
+  // 用 uuid() 而非 crypto.randomUUID()：后者在非安全上下文（http + 局域网 IP）不可用
+  const submitId = uuid()
   try {
     await submitCode({
       submitId,
