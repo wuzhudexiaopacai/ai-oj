@@ -206,7 +206,13 @@ stages:
         cpu: "2"
         memory: "4"
 triggers:
-  trigger: manual
+  trigger: auto
+  push:
+    branches:
+      prefix:
+      - ""
+      precise: []
+      include: []
 notify: []
 strategy:
   blocking: true
