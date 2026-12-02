@@ -1,0 +1,69 @@
+version: "1.0"
+name: 构建-ai-oj-api
+displayName: 构建-ai-oj-api
+stages:
+- name: 构建
+  displayName: 构建
+  strategy: naturally
+  workspace:
+    persist: true
+  steps:
+  - step: build@maven
+    name: step-clean
+    displayName: 1. mvn clean
+    jdkVersion: "21"
+    mavenVersion: 3.9.6
+    commands:
+    - mvn clean -Dmaven.test.skip=true -U -B
+    settings: []
+    caches:
+    - "~/.m2"
+    notify: []
+    strategy:
+      retry: "0"
+      resource:
+        cpu: "2"
+        memory: "4"
+  - step: build@maven
+    name: step-compile
+    displayName: 2. mvn compile
+    jdkVersion: "21"
+    mavenVersion: 3.9.6
+    commands:
+    - mvn compile -Dmaven.test.skip=true -U -B
+    settings: []
+    caches:
+    - "~/.m2"
+    notify: []
+    strategy:
+      retry: "0"
+      resource:
+        cpu: "2"
+        memory: "4"
+    dependsOn: step-clean
+  - step: build@maven
+    name: step-install
+    displayName: 3. mvn install（api依赖common，这里会打包安装api）
+    jdkVersion: "21"
+    mavenVersion: 3.9.6
+    commands:
+    - mvn install -Dmaven.test.skip=true -U -B
+    settings: []
+    caches:
+    - "~/.m2"
+    notify: []
+    strategy:
+      retry: "0"
+      resource:
+        cpu: "2"
+        memory: "4"
+    dependsOn: step-compile
+triggers:
+  trigger: auto
+  changes:
+  - ai-oj-api/**
+  - ai-oj-common/**
+  - pom.xml
+notify: []
+strategy:
+  blocking: true

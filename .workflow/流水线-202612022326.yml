@@ -1,0 +1,92 @@
+version: "1.0"
+name: 构建-ai-oj-gateway
+displayName: 构建-ai-oj-gateway
+stages:
+- name: 构建
+  displayName: 构建
+  strategy: naturally
+  workspace:
+    persist: true
+  steps:
+  - step: build@maven
+    name: step-clean
+    displayName: 1. mvn clean
+    jdkVersion: "21"
+    mavenVersion: 3.9.6
+    commands:
+    - mvn clean -Dmaven.test.skip=true -U -B
+    settings: []
+    caches:
+    - "~/.m2"
+    notify: []
+    strategy:
+      retry: "0"
+      resource:
+        cpu: "2"
+        memory: "4"
+  - step: build@maven
+    name: step-compile
+    displayName: 2. mvn compile
+    jdkVersion: "21"
+    mavenVersion: 3.9.6
+    commands:
+    - mvn compile -Dmaven.test.skip=true -U -B
+    settings: []
+    caches:
+    - "~/.m2"
+    notify: []
+    strategy:
+      retry: "0"
+      resource:
+        cpu: "2"
+        memory: "4"
+    dependsOn: step-clean
+  - step: build@maven
+    name: step-install
+    displayName: 3. mvn install（安装common）
+    jdkVersion: "21"
+    mavenVersion: 3.9.6
+    commands:
+    - mvn install -Dmaven.test.skip=true -U -B
+    settings: []
+    caches:
+    - "~/.m2"
+    notify: []
+    strategy:
+      retry: "0"
+      resource:
+        cpu: "2"
+        memory: "4"
+    dependsOn: step-compile
+  - step: build@maven
+    name: step-package-gateway
+    displayName: 4. 打包 ai-oj-gateway
+    jdkVersion: "21"
+    mavenVersion: 3.9.6
+    commands:
+    - cd ai-oj-gateway
+    - mvn package -Dmaven.test.skip=true -U -B
+    artifacts:
+    - name: BUILD_GATEWAY
+      path:
+      - ai-oj-gateway/target/*.jar
+      type: .tar.gz
+    settings: []
+    caches:
+    - "~/.m2"
+    notify: []
+    strategy:
+      retry: "0"
+      resource:
+        cpu: "2"
+        memory: "4"
+    dependsOn: step-install
+triggers:
+  trigger: auto
+  changes:
+  - ai-oj-gateway/**
+  - ai-oj-common/**
+  - pom.xml
+notify: []
+strategy:
+  blocking: true
