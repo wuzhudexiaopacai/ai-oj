@@ -30,6 +30,28 @@ stages:
       resource:
         cpu: "2"
         memory: "4"
+  - step: build@maven
+    name: 66374bda-84b5-4c42-a9c1-7648bbfe0c3c
+    displayName: Ai Maven 构建
+    jdkVersion: "21"
+    mavenVersion: 3.9.6
+    commands:
+    - mvn clean install -Dmaven.test.skip=true -U -B
+    - cd ai-oj-ai
+    - mvn package -Dmaven.test.skip=true -U -B
+    artifacts:
+    - name: BUILD_ARTIFACT
+      path:
+      - ai-oj-ai/target/*.jar
+      type: .tar.gz
+    settings: []
+    caches:
+    - "~/.m2"
+    strategy:
+      retry: "0"
+      resource:
+        cpu: "2"
+        memory: "4"
 triggers:
   trigger: manual
 notify: []
