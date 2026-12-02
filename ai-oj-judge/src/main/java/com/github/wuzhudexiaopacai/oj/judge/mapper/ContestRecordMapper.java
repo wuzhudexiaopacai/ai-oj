@@ -16,9 +16,10 @@ import org.apache.ibatis.annotations.Update;
 public interface ContestRecordMapper extends BaseMapper<ContestRecord> {
 
     /**
-     * 成绩单调合并：得分/通过数/罚时均从提交表重算，正常只会增大。
-     * <p>
-     * 使用 GREATEST 而非覆盖写，避免并发或乱序消息把已写入的成绩改小。
+     * 成绩合并：得分/通过数只会增大，用 GREATEST 防止并发或乱序消息把成绩改小；
+     * 罚时不能用 GREATEST —— 更早的 AC 晚于较晚的 AC 落库时，重算值会变小，
+     * 单调合并会把偏大的罚时永久固化；罚时直接覆盖写，重算基于 DB 全量已落库提交，
+     * 后续结果消息再触发重算即可收敛到正确值。
      *
      * @param id             成绩记录 ID
      * @param totalScore     重算后的总分
@@ -29,7 +30,7 @@ public interface ContestRecordMapper extends BaseMapper<ContestRecord> {
     @Update("UPDATE contest_record SET "
             + "total_score = GREATEST(total_score, #{totalScore}), "
             + "accept_count = GREATEST(accept_count, #{acceptCount}), "
-            + "penalty_seconds = GREATEST(penalty_seconds, #{penaltySeconds}) "
+            + "penalty_seconds = #{penaltySeconds} "
             + "WHERE id = #{id} AND deleted = 0")
     int mergeScore(@Param("id") Long id,
                    @Param("totalScore") Integer totalScore,

@@ -29,7 +29,7 @@ import java.util.Objects;
  * <ul>
  *     <li>OI 每题取最高分，重复提交不会把分数越加越高</li>
  *     <li>消息重复/乱序不会重复计分，天然幂等，不再依赖 Redis 去重集合</li>
- *     <li>写库使用 GREATEST 单调合并，并发消费也不会丢更新</li>
+ *     <li>写库时得分/通过数用 GREATEST 单调合并；罚时直接用重算值覆盖（更早的 AC 后到时会变小，不能单调合并）</li>
  * </ul>
  *
  * @author wuzhudexiaopacai
@@ -77,7 +77,8 @@ public class ContestRecordConsumer implements RocketMQListener<JudgeResultMessag
             }
         }
 
-        // 重算值正常只会增大，GREATEST 防止并发/乱序消息把成绩改小
+        // 得分/通过数只会增大，用 GREATEST 防止并发/乱序消息改小；
+        // 罚时随更早的 AC 后到而变小，必须覆盖写，不能单调合并（否则偏大值被永久固化）
         contestRecordMapper.mergeScore(record.getId(), totalScore, acceptCount, penaltySeconds);
     }
 

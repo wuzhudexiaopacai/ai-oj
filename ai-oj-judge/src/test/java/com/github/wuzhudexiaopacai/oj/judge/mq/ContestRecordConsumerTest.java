@@ -147,6 +147,25 @@ class ContestRecordConsumerTest {
         verify(contestRecordMapper).mergeScore(99L, 80, 1, 50L);
     }
 
+    @Test
+    void smallerRecomputedPenaltyShouldBePassedThroughForOverwrite() {
+        // 更早的 AC 晚于较晚的 AC 落库：重算罚时变小，必须把更小值交给覆盖写，不能保留旧的大值
+        when(contestRecordMapper.selectOne(any())).thenReturn(recordOf(99L, 5000L));
+        when(judgeSubmissionMapper.selectBestScoreSumByContest(1L, 7L)).thenReturn(100);
+        when(judgeSubmissionMapper.selectSolvedCountByContest(1L, 7L)).thenReturn(1);
+        when(contestFeignClient.runtime(1L, null)).thenReturn(Result.ok(runtimeOf(1_000_000L)));
+        LocalDateTime firstAc = LocalDateTime.ofInstant(
+                Instant.ofEpochMilli(1_300_000L), ZoneId.systemDefault());
+        when(judgeSubmissionMapper.selectFirstAcceptedTimesByContest(1L, 7L))
+                .thenReturn(List.of(firstAc));
+        when(judgeSubmissionMapper.selectWrongAttemptsBeforeFirstAccepted(1L, 7L)).thenReturn(0);
+
+        consumer.onMessage(messageOf(JudgeStatusEnum.ACCEPTED));
+
+        // 重算值 300s 小于原记录 5000s，仍应原样下传（Mapper 侧覆盖写）
+        verify(contestRecordMapper).mergeScore(99L, 100, 1, 300L);
+    }
+
     private JudgeResultMessage messageOf(JudgeStatusEnum status) {
         return JudgeResultMessage.builder()
                 .submitId("submit-1")
