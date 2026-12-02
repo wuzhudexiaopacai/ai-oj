@@ -24,6 +24,7 @@ import com.github.wuzhudexiaopacai.oj.judge.sandbox.SandboxRegistry;
 import com.github.wuzhudexiaopacai.oj.judge.sandbox.dto.SandboxRunRequest;
 import com.github.wuzhudexiaopacai.oj.judge.sandbox.dto.SandboxRunResponse;
 import com.github.wuzhudexiaopacai.oj.judge.vo.CaseValidateVO;
+import com.github.wuzhudexiaopacai.oj.judge.vo.JudgeRunVO;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
@@ -284,7 +285,7 @@ class JudgeServiceTest {
         givenRateLimiterAcquires();
         givenSingleSandbox();
         when(sandboxClient.run(anyString(), any()))
-                .thenReturn(new SandboxRunResponse("TIME_LIMIT_EXCEEDED", "3", "", 10000, 1024));
+                .thenReturn(new SandboxRunResponse("TIME_LIMIT_EXCEEDED", "3", "", 10000, 1024, null));
 
         CaseValidateVO vo = judgeService.validateCases(validateRequestOf("3"));
 
@@ -298,7 +299,7 @@ class JudgeServiceTest {
         givenRateLimiterAcquires();
         givenSingleSandbox();
         when(sandboxClient.run(anyString(), any()))
-                .thenReturn(new SandboxRunResponse("ACCEPTED", "3\n", "", 10, 1024));
+                .thenReturn(new SandboxRunResponse("ACCEPTED", "3\n", "", 10, 1024, null));
 
         CaseValidateVO vo = judgeService.validateCases(validateRequestOf("3"));
 
@@ -319,6 +320,36 @@ class JudgeServiceTest {
         judgeService.rejudge(1L);
 
         verify(stringRedisTemplate).delete("judge:progress:7:submit-1");
+    }
+
+    @Test
+    void runShouldFallbackToCompileLogWhenStderrBlank() {
+        givenRateLimiterAcquires();
+        givenSingleSandbox();
+        // 编译失败时沙箱只返回 compile_log，stdout/stderr 均为空
+        when(sandboxClient.run(anyString(), any()))
+                .thenReturn(new SandboxRunResponse("COMPILE_ERROR", "", "", 0, 0,
+                        "main.cpp:1:1: error: expected ';'"));
+
+        JudgeRunVO vo = judgeService.run(runRequestOf("cpp"));
+
+        assertEquals(JudgeStatusEnum.COMPILE_ERROR.getCode(), vo.getStatus());
+        assertEquals("main.cpp:1:1: error: expected ';'", vo.getErrorMessage());
+        verify(sandboxLoadStrategy).release("sbx-1");
+    }
+
+    @Test
+    void runShouldPreferStderrOverCompileLog() {
+        givenRateLimiterAcquires();
+        givenSingleSandbox();
+        when(sandboxClient.run(anyString(), any()))
+                .thenReturn(new SandboxRunResponse("RUNTIME_ERROR", "", "Segmentation fault", 5, 512,
+                        "compile ok"));
+
+        JudgeRunVO vo = judgeService.run(runRequestOf("cpp"));
+
+        assertEquals(JudgeStatusEnum.RUNTIME_ERROR.getCode(), vo.getStatus());
+        assertEquals("Segmentation fault", vo.getErrorMessage());
     }
 
     private CaseValidateRequest validateRequestOf(String expectedOutput) {

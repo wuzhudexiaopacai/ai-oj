@@ -7,13 +7,14 @@ export function submitCode(data) {
 
 /**
  * 自测运行（不入库、不产生提交记录）
- * 后端固定 10s 沙箱超时，编译+网络开销另算，前端超时放宽至 30s
+ * 后端固定 10s 沙箱超时，沙箱按语言系数放大（Python 3x = 30s），再加编译与网络开销；
+ * 前端超时放宽至 60s，避免 TLE 场景下前端先超时报「网络错误」
  *
  * @param {object} data { problemId?, language, code, input? }
  * @returns {Promise<{status,statusDesc,output,errorMessage,timeUsed,memoryUsed}>}
  */
 export function runCode(data) {
-  return request.post('/judge/run', data, { timeout: 30000 })
+  return request.post('/judge/run', data, { timeout: 60000 })
 }
 
 /**

@@ -364,8 +364,12 @@ public class JudgeService {
             SandboxRunResponse response = sandboxClient.run(sandbox.getBaseUrl(),
                     new SandboxRunRequest(language, req.getCode(), req.getInput(), 10000));
             JudgeStatusEnum status = mapStatus(response.status());
+            // 编译失败时沙箱只返回 compile_log，stdout/stderr 均为空，需回退展示编译日志
+            String errorMessage = response.errorMessage() == null || response.errorMessage().isBlank()
+                    ? response.compileLog()
+                    : response.errorMessage();
             return new JudgeRunVO(status.getCode(), status.getDesc(),
-                    response.output(), response.errorMessage(), response.timeMs(), response.memoryKb());
+                    response.output(), errorMessage, response.timeMs(), response.memoryKb());
         } catch (Exception e) {
             log.error("自测运行沙箱调用失败 sandbox={}", sandbox.getSandboxKey(), e);
             if (shouldBlacklist(e)) {
