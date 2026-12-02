@@ -68,7 +68,7 @@ AI-OJ 是一个面向学习与工程实践的全栈在线判题平台，采用 *
 ### 用户端
 
 - **题库**：题号/标题关键字、难度、标签多选筛选，Elasticsearch 全文检索（不可用时自动降级为数据库 LIKE）
-- **做题**：Monaco 编辑器、语言模板、样例与自测、运行结果逐用例展示、错误用例下载；题面支持 KaTeX 数学公式与代码高亮，样例/用例/提交代码一键复制
+- **做题**：Monaco 编辑器（C/C++/Java/Python/Go/JS 关键字与竞赛 snippet 补全，`fori`/`main`/`readv` 等可 Tab 跳转）、语言模板、自测运行（自定义 stdin 直接调沙箱，不入库、不产生提交记录，每用户每分钟 20 次）、运行结果逐用例展示、错误用例下载；题面支持 KaTeX 数学公式与代码高亮，样例/用例/提交代码一键复制
 - **提交**：WebSocket 实时判题进度，断线自动降级为轮询；提交记录表格支持点击行展开详情抽屉（源代码 + 代码长度 + 逐用例判题结果 + 耗时内存）
 - **题解**：题目页「题解」标签页浏览/发布解题思路（Markdown + KaTeX 渲染），支持点赞与取消点赞；点赞关系落库（`solution_like` 表，按用户去重），`solution.like_count` 原子 ±1 维护，取消点赞按实际移除结果减计数
 - **比赛**：ACM / OI 两种赛制、公开 / 私有 / 密码赛、赛内倒计时、封榜、实时排行榜（图表 + 排名双视图，标记「我」）
@@ -468,6 +468,7 @@ Rust Sandbox /judge：编译容器 → 逐用例运行容器
 - **卡死补偿**：Quartz 集群模式（JDBC 持久化，`QRTZ_*`），`0 * * * * ?` 每分钟扫描非终态且超时的提交，重试 3 次后置 `SYSTEM_ERROR` 并广播
 - **沙箱调度**：最小负载优先（Redis key `judge:sandbox:load:{sandboxKey}`，带 10 分钟 TTL，进程崩溃后自动归零；全部实例满载时仍选最低负载者排队），失败节点拉黑 30s，最多重试 3 次（4xx 请求错误不拉黑）；定时（默认 30s）探测各节点 `/health` 刷新 `last_heartbeat`，超过 90s 未刷新的节点不参与调度；多实例部署时由 Redisson 锁保证每轮只有一个实例执行探测
 - **并行预读**：提交分页并行回填题目简要信息；判题启动并行拉取多份测试用例文件；提交详情并行预读失败用例文件，缩短列表、详情与判题启动的加载耗时
+- **自测运行**：`POST /api/judge/run` 只占用一台在线沙箱调用 `/run`（固定 10 秒超时），不入库、不产生提交记录，也不计入比赛；失败自动拉黑该沙箱，每用户每分钟限 20 次；前端结果与提交结果状态完全独立，并按路由题目 ID 校验，切题后旧结果不会串到新题目
 
 ### AI 对话链路（POST + SSE）
 
@@ -514,7 +515,7 @@ AiGenerateService：专用模型参数（qwen-plus-latest，max-tokens 16384，
 - **报名**：`@GlobalTransactional`（Seata AT）——contest 写报名记录 + judge `initContestRecord` 参与方；`uk_contest_user` 幂等；取消报名物理删除；私有赛校验密码
 - **提交前置校验**：比赛未取消、已报名、比赛进行中、题目属于该比赛
 - **状态扫描**：`ContestStatusScanTask` 每 5s 执行，Redisson 锁 + 乐观锁，`SCHEDULED → RUNNING → ENDED`；开赛只做状态迁移与 `/ws/contest` 推送，结束时发 `AI_OJ_CONTEST_EVENT:end` 供判题服务结算榜单
-- **成绩计算**：`ContestRecordConsumer` 只处理 `contestId != 0` 的结果消息；同一用户同题用 Redis Set 去重；罚时 = 首次 AC 提交时间 − 比赛开始时间；OI 累加 `totalScore`
+- **成绩计算**：`ContestRecordConsumer` 只处理 `contestId != 0` 的结果消息；每次从 DB 聚合重算（`selectSolvedCountByContest` / `selectBestScoreSumByContest`）并用 `GREATEST` 单调合并，重复/乱序消息不会重复计分，天然幂等；罚时 = 首次 AC 提交时间 − 比赛开始时间；OI 累加 `totalScore`
 - **独立计分**：仅统计比赛期间携带对应 `contestId` 的提交，赛前 AC 不继承
 - **排行榜**：实时经 judge Feign 拉取；到达封榜时间后由状态扫描任务冻结一次 Redis 快照（`contest:rank:{id}`，永久保留），比赛结束再由判题服务按赛制结算覆盖为最终榜；快照缺失时回读 `contest_record.rank_snapshot` 兜底，仍无数据才降级实时榜；策略工厂排序（ACM 通过数降序 + 罚时升序，OI 总分降序）；只返回比赛期间有提交的用户，避免报名者全量上榜
 
@@ -696,6 +697,7 @@ curl "http://localhost:9200/ai-oj-logs/_search?q=container_name:ai-oj-judge&size
 | 宿主机跑服务连不上 RocketMQ | 能连 NameServer 但发不出消息 | Broker 以容器名 `rocketmq-broker` 注册；宿主机加 hosts 映射或改 `brokerIP1` |
 | Sentinel 控制台没有数据 | Dashboard 一片空白 | 服务需先启动并完成 Nacos 导入；客户端经容器网络 8719 上报，宿主机运行需把 `spring.cloud.sentinel.transport.dashboard` 改为 `localhost:8858` |
 | 首次启动服务全部失败 | 日志提示找不到配置 | 未执行 `docker/nacos/import-configs.ps1`，或执行后未重启业务服务 |
+| 网关重建后前端全部 502 | 页面能开，但接口 `Connection refused` | nginx 启动时把 `ai-oj-gateway` 解析成容器 IP 并缓存，网关重建后 IP 漂移；已改为 `resolver 127.0.0.11 valid=10s` + 变量 `proxy_pass`，按 Docker 内置 DNS 的 TTL 动态解析，最多 10 秒自动跟上新 IP |
 
 ---
 
