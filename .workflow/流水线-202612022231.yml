@@ -19,7 +19,7 @@ stages:
     artifacts:
     - name: BUILD_ARTIFACT
       path:
-      - ./target
+      - ai-oj-gateway/target/*.jar
       type: .tar.gz
     settings: []
     caches:
