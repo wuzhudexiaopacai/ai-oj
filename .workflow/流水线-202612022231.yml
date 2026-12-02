@@ -9,12 +9,12 @@ stages:
   steps:
   - step: build@maven
     name: step-install-base
-    displayName: 安装 common + api
+    displayName: 安装 common-web + api
     jdkVersion: "21"
     mavenVersion: 3.9.6
     commands:
-    - "mvn clean install -pl ai-oj-common,ai-oj-api -am -Dmaven.test.skip=true -U\
-      \ -B"
+    - "mvn clean install -pl ai-oj-common-web,ai-oj-api -am -Dmaven.test.skip=true\
+      \ -U -B"
     settings: []
     caches:
     - "~/.m2"
@@ -35,6 +35,8 @@ stages:
     jdkVersion: "21"
     mavenVersion: 3.9.6
     commands:
+    - "mvn clean install -pl ai-oj-common-web,ai-oj-api -am -Dmaven.test.skip=true\
+      \ -U -B"
     - cd ai-oj-ai
     - mvn package -Dmaven.test.skip=true -U -B
     artifacts:
@@ -57,6 +59,8 @@ stages:
     jdkVersion: "21"
     mavenVersion: 3.9.6
     commands:
+    - "mvn clean install -pl ai-oj-common-web,ai-oj-api -am -Dmaven.test.skip=true\
+      \ -U -B"
     - cd ai-oj-auth
     - mvn package -Dmaven.test.skip=true -U -B
     artifacts:
@@ -79,6 +83,8 @@ stages:
     jdkVersion: "21"
     mavenVersion: 3.9.6
     commands:
+    - "mvn clean install -pl ai-oj-common-web,ai-oj-api -am -Dmaven.test.skip=true\
+      \ -U -B"
     - cd ai-oj-contest
     - mvn package -Dmaven.test.skip=true -U -B
     artifacts:
@@ -101,6 +107,8 @@ stages:
     jdkVersion: "21"
     mavenVersion: 3.9.6
     commands:
+    - "mvn clean install -pl ai-oj-common-web,ai-oj-api -am -Dmaven.test.skip=true\
+      \ -U -B"
     - cd ai-oj-file
     - mvn package -Dmaven.test.skip=true -U -B
     artifacts:
@@ -123,6 +131,8 @@ stages:
     jdkVersion: "21"
     mavenVersion: 3.9.6
     commands:
+    - "mvn clean install -pl ai-oj-common-web,ai-oj-api -am -Dmaven.test.skip=true\
+      \ -U -B"
     - cd ai-oj-gateway
     - mvn package -Dmaven.test.skip=true -U -B
     artifacts:
@@ -145,6 +155,8 @@ stages:
     jdkVersion: "21"
     mavenVersion: 3.9.6
     commands:
+    - "mvn clean install -pl ai-oj-common-web,ai-oj-api -am -Dmaven.test.skip=true\
+      \ -U -B"
     - cd ai-oj-judge
     - mvn package -Dmaven.test.skip=true -U -B
     artifacts:
@@ -167,6 +179,8 @@ stages:
     jdkVersion: "21"
     mavenVersion: 3.9.6
     commands:
+    - "mvn clean install -pl ai-oj-common-web,ai-oj-api -am -Dmaven.test.skip=true\
+      \ -U -B"
     - cd ai-oj-log
     - mvn package -Dmaven.test.skip=true -U -B
     artifacts:
@@ -189,6 +203,8 @@ stages:
     jdkVersion: "21"
     mavenVersion: 3.9.6
     commands:
+    - "mvn clean install -pl ai-oj-common-web,ai-oj-api -am -Dmaven.test.skip=true\
+      \ -U -B"
     - cd ai-oj-problem
     - mvn package -Dmaven.test.skip=true -U -B
     artifacts:
