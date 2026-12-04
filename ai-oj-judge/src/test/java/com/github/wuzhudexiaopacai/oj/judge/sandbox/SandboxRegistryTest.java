@@ -49,7 +49,8 @@ class SandboxRegistryTest {
     @BeforeEach
     void setUpLock() throws InterruptedException {
         lenient().when(redissonClient.getLock(anyString())).thenReturn(lock);
-        lenient().when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
+        // watchdog 模式：tryLock(waitTime, unit) 不传 leaseTime
+        lenient().when(lock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(true);
         lenient().when(lock.isHeldByCurrentThread()).thenReturn(true);
     }
 
@@ -85,7 +86,7 @@ class SandboxRegistryTest {
     @Test
     void refreshHeartbeatsShouldSkipWhenAnotherInstanceHoldsLock() throws Exception {
         // 多实例部署：未抢到锁的实例本轮不探测、不写心跳
-        when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(false);
+        when(lock.tryLock(anyLong(), any(TimeUnit.class))).thenReturn(false);
 
         newRegistry(baseUrl -> true).refreshHeartbeats();
 

@@ -28,14 +28,12 @@ import java.util.concurrent.TimeUnit;
 public class SandboxRegistry {
 
     /**
-     * 探测任务分布式锁：保证多实例下每轮只有一个实例探测
+     * 探测任务分布式锁：保证多实例下每轮只有一个实例探测。
+     * <p>
+     * 不传 leaseTime，启用 Redisson watchdog（默认 30s 起、每 10s 自动续期），
+     * 探测任务持有期间锁不会因固定租期到期而被其他实例抢走导致并发探测。
      */
     private static final String HEARTBEAT_LOCK_KEY = "judge:sandbox:heartbeat:lock";
-
-    /**
-     * 锁租期（秒）：探测异常卡住时自动释放，避免永久阻塞其他实例
-     */
-    private static final long HEARTBEAT_LOCK_LEASE_SECONDS = 60L;
 
     private final JudgeSandboxMapper judgeSandboxMapper;
 
@@ -68,8 +66,8 @@ public class SandboxRegistry {
         RLock lock = redissonClient.getLock(HEARTBEAT_LOCK_KEY);
         boolean locked;
         try {
-            // waitTime=0：拿不到锁立即返回，不阻塞调度线程
-            locked = lock.tryLock(0, HEARTBEAT_LOCK_LEASE_SECONDS, TimeUnit.SECONDS);
+            // waitTime=0：拿不到锁立即返回，不阻塞调度线程；不传 leaseTime 启用 Redisson watchdog 自动续期
+            locked = lock.tryLock(0, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.warn("沙箱心跳探测获取锁被中断，本轮跳过");
@@ -82,7 +80,7 @@ public class SandboxRegistry {
         try {
             doRefreshHeartbeats();
         } finally {
-            // 租期可能已过或锁被他人持有，只有当前线程持有时才解锁
+            // watchdog 模式下当前线程持有时才解锁；线程已崩溃由 Redisson 在租期到期后自动释放
             if (lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
