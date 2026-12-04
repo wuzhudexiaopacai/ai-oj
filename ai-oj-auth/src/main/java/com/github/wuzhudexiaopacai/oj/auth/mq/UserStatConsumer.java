@@ -41,7 +41,7 @@ public class UserStatConsumer implements RocketMQListener<JudgeResultMessage> {
             log.warn("判题结果消息字段缺失，直接消费成功: {}", message);
             return;
         }
-        // 幂等：同一提交只统计一次，重复消息直接消费成功；submitId 仅用户内唯一，标记需带 userId
+        // 幂等：同一提交只统计一次，重复消息直接消费成功；submitId 为前端生成的 UUID 全局唯一，仍带 userId 便于排查归属
         String idemKey = STAT_IDEM_KEY + message.getUserId() + ":" + message.getSubmitId();
         Boolean first = redisTemplate.opsForValue().setIfAbsent(idemKey, "1", 7, TimeUnit.DAYS);
         if (Boolean.FALSE.equals(first)) {
@@ -52,8 +52,12 @@ public class UserStatConsumer implements RocketMQListener<JudgeResultMessage> {
             int acceptDelta = Objects.equals(message.getStatusCode(), JudgeStatusEnum.ACCEPTED.getCode()) ? 1 : 0;
             userMapper.incrementStat(message.getUserId(), acceptDelta);
         } catch (Exception e) {
-            // 处理失败删除幂等标记，让消息重试时重新消费
-            redisTemplate.delete(idemKey);
+            // 处理失败清理幂等标记，让消息重试时重新消费；清理本身要兜底，否则吞掉原始异常且标记残留会导致永久丢统计
+            try {
+                redisTemplate.delete(idemKey);
+            } catch (Exception ignore) {
+                log.warn("清理统计幂等标记失败 idemKey={}，等待 TTL 自然过期", idemKey, ignore);
+            }
             log.error("用户统计失败: {}", message, e);
             throw e;
         }

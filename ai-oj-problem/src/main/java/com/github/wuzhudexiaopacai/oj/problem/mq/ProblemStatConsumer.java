@@ -2,7 +2,9 @@ package com.github.wuzhudexiaopacai.oj.problem.mq;
 
 import com.github.wuzhudexiaopacai.oj.api.dto.JudgeResultMessage;
 import com.github.wuzhudexiaopacai.oj.common.core.constant.MqConstants;
+import com.github.wuzhudexiaopacai.oj.common.core.constant.RedisKeys;
 import com.github.wuzhudexiaopacai.oj.common.core.enums.JudgeStatusEnum;
+import com.github.wuzhudexiaopacai.oj.problem.entity.Problem;
 import com.github.wuzhudexiaopacai.oj.problem.mapper.ProblemMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,7 +42,7 @@ public class ProblemStatConsumer implements RocketMQListener<JudgeResultMessage>
             log.warn("判题结果消息字段缺失，直接消费成功: {}", message);
             return;
         }
-        // 幂等：同一提交只统计一次，重复消息直接消费成功
+        // 幂等：同一提交只统计一次，重复消息直接消费成功（submitId 为前端生成的 UUID，全局唯一）
         String idemKey = STAT_IDEM_KEY + message.getSubmitId();
         Boolean first = redisTemplate.opsForValue().setIfAbsent(idemKey, "1", 7, TimeUnit.DAYS);
         if (Boolean.FALSE.equals(first)) {
@@ -51,10 +53,39 @@ public class ProblemStatConsumer implements RocketMQListener<JudgeResultMessage>
             int acceptDelta = Objects.equals(message.getStatusCode(), JudgeStatusEnum.ACCEPTED.getCode()) ? 1 : 0;
             problemMapper.incrementStat(message.getProblemId(), acceptDelta);
         } catch (Exception e) {
-            // 处理失败删除幂等标记，让消息重试时重新消费
-            redisTemplate.delete(idemKey);
+            // 处理失败清理幂等标记，让消息重试时重新消费；清理本身也要兜底，否则吞掉原始异常且标记残留会导致永久丢统计
+            clearIdemFlagSilently(idemKey);
             log.error("题目统计失败: {}", message, e);
             throw e;
+        }
+        // 缓存失效是旁路操作：失败不能重放整条消息，否则已成功的统计会被重复累加，交给缓存 TTL 自然过期
+        // 与 UserStatConsumer 对齐：题目详情页展示 submitCount/acceptCount，主动失效避免长期读到旧值
+        evictProblemDetailSilently(message.getProblemId());
+    }
+
+    /**
+     * 清理幂等标记（Redis 抖动时不能让清理异常吞掉原始异常，否则标记残留会让下次消费直接跳过）
+     */
+    private void clearIdemFlagSilently(String idemKey) {
+        try {
+            redisTemplate.delete(idemKey);
+        } catch (Exception ignore) {
+            log.warn("清理统计幂等标记失败 idemKey={}，等待 TTL 自然过期", idemKey, ignore);
+        }
+    }
+
+    /**
+     * 主动失效题目详情缓存（ProblemDetailVO 含 submitCount/acceptCount，前端详情页直接展示）
+     */
+    private void evictProblemDetailSilently(Long problemId) {
+        try {
+            Problem problem = problemMapper.selectById(problemId);
+            if (problem == null || problem.getProblemKey() == null) {
+                return;
+            }
+            redisTemplate.delete(RedisKeys.PROBLEM_DETAIL + problem.getProblemKey());
+        } catch (Exception e) {
+            log.warn("题目详情缓存失效失败 problemId={}，等待 TTL 自然过期", problemId, e);
         }
     }
 }

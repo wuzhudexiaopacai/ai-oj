@@ -76,8 +76,12 @@ public class ProblemEsSyncConsumer implements RocketMQListener<ProblemSyncMessag
             doc.setTags(listTagNames(problem.getId()));
             problemEsRepository.save(doc);
         } catch (Exception e) {
-            // 处理失败删除幂等标记，让消息重试时重新消费
-            redisTemplate.delete(idemKey);
+            // 处理失败清理幂等标记，让消息重试时重新消费；清理本身要兜底，否则吞掉原始异常且标记残留会导致 ES 永久不一致
+            try {
+                redisTemplate.delete(idemKey);
+            } catch (Exception ignore) {
+                log.warn("清理 ES 同步幂等标记失败 idemKey={}，等待 TTL 自然过期", idemKey, ignore);
+            }
             log.error("ES 同步失败: {}", message, e);
             throw e;
         }

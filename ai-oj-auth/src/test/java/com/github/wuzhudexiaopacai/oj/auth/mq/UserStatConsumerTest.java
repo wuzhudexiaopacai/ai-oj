@@ -87,6 +87,20 @@ class UserStatConsumerTest {
         verify(redisTemplate).delete(IDEM_KEY);
     }
 
+    @Test
+    void idemCleanupFailureShouldNotSwallowOriginalDbException() {
+        // 回归：DB 失败 + Redis 清理也失败时，必须抛出原始 DB 异常让 MQ 重试；
+        // 如果清理异常吞掉原始异常，标记残留会让下次消费直接跳过 → 永久丢统计
+        when(valueOperations.setIfAbsent(eq(IDEM_KEY), any(), eq(7L), eq(TimeUnit.DAYS))).thenReturn(true);
+        RuntimeException dbError = new RuntimeException("db down");
+        doThrow(dbError).when(userMapper).incrementStat(anyLong(), anyInt());
+        when(redisTemplate.delete(IDEM_KEY)).thenThrow(new RuntimeException("redis down"));
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, () -> consumer.onMessage(acceptedMessage()));
+
+        org.junit.jupiter.api.Assertions.assertSame(dbError, thrown, "必须抛出原始 DB 异常，不能被清理异常吞掉");
+    }
+
     private JudgeResultMessage acceptedMessage() {
         return JudgeResultMessage.builder()
                 .submitId("submit-1")
