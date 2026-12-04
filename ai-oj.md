@@ -523,7 +523,9 @@ AiGenerateService：专用模型参数（qwen-plus-latest，max-tokens 16384，
 
 - 接口：`POST /api/file/upload/init`、`/upload/chunk`、`/upload/merge`、`POST /api/file/avatar`、`GET /api/file/{id}/url`、`GET /api/file/page`
 - 分片 5MB，临时对象 `chunks/{md5}/{seq}`，服务端 `composeObject` 合并；Redis Set 记录已传分片，支持断点续传
-- MD5 秒传（`file:md5:{md5}` 映射）；大文件合并后发 `AI_OJ_FILE_CLEAN` 延时消息清理临时分片
+- 会话归属：上传会话按 `(md5, uploader_id)` 唯一（`uk_md5_uploader`），init/chunk/merge 只操作本人记录，防止越权写分片或合并他人会话；他人已有同 md5 完成文件时复用 MinIO 对象为当前用户建独立记录（秒传不重复占空间，下载归属校验可通过）
+- 元数据校验：文件大小上限 1GB（`ai-oj.file.max-file-size-bytes`），`chunkTotal` 必须等于 `ceil(size / chunkSize)`，非末尾分片必须是满片
+- 大文件合并后发 `AI_OJ_FILE_CLEAN` 延时消息清理临时分片
 - 预签名 URL 有效期 600s；头像限制 2MB 并写入公共桶 `ai-oj-public`
 
 ---

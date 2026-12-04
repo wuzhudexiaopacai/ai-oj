@@ -21,6 +21,11 @@ public class FileUploadProperties {
     private long chunkSize = 5242880L;
 
     /**
+     * 单文件大小上限（字节），默认 1GB；初始化时校验，防止分片数/总容量被无限放大
+     */
+    private long maxFileSizeBytes = 1073741824L;
+
+    /**
      * 预签名 URL 过期时间（秒）
      */
     private long presignExpireSeconds = 600L;

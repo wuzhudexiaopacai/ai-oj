@@ -17,6 +17,8 @@ ai-oj:
   file:
     # 分片大小（字节），默认 5MB（MinIO/S3 协议最小分片）
     chunk-size: 5242880
+    # 单文件大小上限（字节），默认 1GB；初始化时校验 chunkTotal 与 size 是否自洽
+    max-file-size-bytes: 1073741824
     # 预签名 URL 过期时间（秒）
     presign-expire-seconds: 600
     # 未完成分片保留时长（延时消息清理，分钟）

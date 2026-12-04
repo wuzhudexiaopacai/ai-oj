@@ -13,7 +13,7 @@ SET NAMES utf8mb4;
 DROP TABLE IF EXISTS file_record;
 CREATE TABLE file_record (
     id           BIGINT       NOT NULL,
-    md5          VARCHAR(64)  NOT NULL COMMENT '文件 MD5（秒传与去重依据）',
+    md5          VARCHAR(64)  NOT NULL COMMENT '文件 MD5（秒传与去重依据，同一上传者内唯一）',
     file_name    VARCHAR(255) NOT NULL COMMENT '原始文件名',
     object_name  VARCHAR(512) NOT NULL DEFAULT '' COMMENT 'MinIO 对象名',
     bucket       VARCHAR(64)  NOT NULL DEFAULT 'ai-oj' COMMENT '存储桶',
@@ -31,6 +31,6 @@ CREATE TABLE file_record (
     update_by    BIGINT       NULL,
     deleted      TINYINT      NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_md5 (md5),
+    UNIQUE KEY uk_md5_uploader (md5, uploader_id),
     KEY idx_status (status)
 ) ENGINE = InnoDB COMMENT '文件记录表';

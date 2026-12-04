@@ -87,10 +87,12 @@ class FileServiceImplTest {
     void setUp() {
         lenient().when(redisTemplate.opsForHash()).thenReturn(hashOperations);
         lenient().when(fileUploadProperties.getChunkSize()).thenReturn(CHUNK_SIZE);
+        lenient().when(fileUploadProperties.getMaxFileSizeBytes()).thenReturn(1_073_741_824L);
     }
 
     @Test
     void initShouldResetCleanedRecordSoSameFileCanUploadAgain() {
+        login(1L, List.of("USER"));
         FileRecord cleaned = recordOf(9L, FileServiceImpl.STATUS_CLEANED);
         when(fileRecordMapper.selectOne(any())).thenReturn(cleaned);
         when(fileUploadProperties.getChunkExpireMinutes()).thenReturn(30L);
@@ -107,7 +109,8 @@ class FileServiceImplTest {
         FileRecord reset = captor.getValue();
         assertEquals(Integer.valueOf(FileServiceImpl.STATUS_UPLOADING), reset.getStatus());
         assertEquals(Integer.valueOf(0), reset.getChunkDone());
-        assertEquals(Integer.valueOf(3), reset.getChunkTotal());
+        assertEquals(Integer.valueOf(1), reset.getChunkTotal());
+        assertEquals(Long.valueOf(1L), reset.getUploaderId());
         verify(fileRecordMapper, never()).insert(any(FileRecord.class));
         verify(hashOperations).putAll(eq("file:upload:" + MD5), anyMap());
         verify(rocketMQTemplate).syncSend(eq("AI_OJ_FILE_CLEAN"), any(Message.class), eq(5000L), eq(10));
@@ -115,6 +118,7 @@ class FileServiceImplTest {
 
     @Test
     void initShouldFastUploadWhenRecordCompleted() {
+        login(1L, List.of("USER"));
         when(fileRecordMapper.selectOne(any())).thenReturn(recordOf(3L, FileServiceImpl.STATUS_COMPLETED));
 
         UploadInitVO vo = fileService.initUpload(requestOf());
@@ -126,7 +130,62 @@ class FileServiceImplTest {
     }
 
     @Test
+    void initShouldCreateOwnRecordWhenOtherUserAlreadyUploadedSameMd5() {
+        // 跨用户秒传：他人已有同 md5 完成记录时，为当前用户建独立记录复用同一 MinIO 对象，
+        // 不能直接返回他人 fileId（下载时 uploader 校验会 403）
+        login(2L, List.of("USER"));
+        FileRecord otherCompleted = completedRecord(5L, 1L);
+        otherCompleted.setBucket("ai-oj");
+        // 第一次查本人记录 → null；第二次查任一已完成记录 → 他人的
+        when(fileRecordMapper.selectOne(any())).thenReturn(null, otherCompleted);
+        when(minioConfig.getBucket()).thenReturn("ai-oj");
+
+        UploadInitVO vo = fileService.initUpload(requestOf());
+
+        assertTrue(vo.getUploaded());
+        ArgumentCaptor<FileRecord> captor = ArgumentCaptor.forClass(FileRecord.class);
+        verify(fileRecordMapper).insert(captor.capture());
+        FileRecord created = captor.getValue();
+        assertEquals(Long.valueOf(2L), created.getUploaderId());
+        assertEquals(Integer.valueOf(FileServiceImpl.STATUS_COMPLETED), created.getStatus());
+        assertEquals(otherCompleted.getObjectName(), created.getObjectName());
+        assertEquals(MD5, created.getMd5());
+    }
+
+    @Test
+    void initShouldRejectChunkTotalNotMatchingFileSize() {
+        login(1L, List.of("USER"));
+        UploadInitRequest request = requestOf();
+        request.setChunkTotal(100);
+
+        assertThrows(BizException.class, () -> fileService.initUpload(request));
+        verify(fileRecordMapper, never()).insert(any(FileRecord.class));
+    }
+
+    @Test
+    void uploadChunkShouldRejectWhenSessionBelongsToAnotherUser() throws Exception {
+        // 越权回归：他人 md5 的会话查不到，直接拒绝
+        login(2L, List.of("USER"));
+        when(fileRecordMapper.selectOne(any())).thenReturn(null);
+
+        assertThrows(BizException.class, () -> fileService.uploadChunk(MD5, 1, chunkOf(CHUNK_SIZE)));
+        verify(minioClient, org.mockito.Mockito.never()).putObject(any(io.minio.PutObjectArgs.class));
+    }
+
+    @Test
+    void uploadChunkShouldRejectOversizedChunk() throws Exception {
+        login(1L, List.of("USER"));
+        FileRecord uploading = recordOf(11L, FileServiceImpl.STATUS_UPLOADING);
+        uploading.setChunkTotal(2);
+        when(fileRecordMapper.selectOne(any())).thenReturn(uploading);
+
+        assertThrows(BizException.class, () -> fileService.uploadChunk(MD5, 1, chunkOf(CHUNK_SIZE + 1)));
+        verify(minioClient, org.mockito.Mockito.never()).putObject(any(io.minio.PutObjectArgs.class));
+    }
+
+    @Test
     void mergeShouldDeleteTempChunksInSingleBatch() throws Exception {
+        login(1L, List.of("USER"));
         FileRecord uploading = recordOf(11L, FileServiceImpl.STATUS_UPLOADING);
         uploading.setFileName("solution.zip");
         uploading.setChunkTotal(2);
@@ -150,6 +209,7 @@ class FileServiceImplTest {
 
     @Test
     void mergeShouldSucceedEvenWhenTempChunkCleanupFails() throws Exception {
+        login(1L, List.of("USER"));
         FileRecord uploading = recordOf(12L, FileServiceImpl.STATUS_UPLOADING);
         uploading.setFileName("solution.zip");
         uploading.setChunkTotal(1);
@@ -243,8 +303,17 @@ class FileServiceImplTest {
         request.setMd5(MD5);
         request.setFileName("solution.zip");
         request.setSize(1024L);
-        request.setChunkTotal(3);
+        // 分片大小 5MB 时 1024 字节只需 1 片；chunkTotal 必须与 size 自洽
+        request.setChunkTotal(1);
         return request;
+    }
+
+    private org.springframework.web.multipart.MultipartFile chunkOf(long size) {
+        org.springframework.web.multipart.MultipartFile file =
+                org.mockito.Mockito.mock(org.springframework.web.multipart.MultipartFile.class);
+        lenient().when(file.getSize()).thenReturn(size);
+        lenient().when(file.isEmpty()).thenReturn(false);
+        return file;
     }
 
     private FileMergeRequest mergeRequestOf() {

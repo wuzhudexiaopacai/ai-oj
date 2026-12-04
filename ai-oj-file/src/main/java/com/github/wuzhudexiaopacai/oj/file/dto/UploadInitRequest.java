@@ -45,8 +45,8 @@ public class UploadInitRequest implements Serializable {
     /**
      * 分片总数
      */
-    @Schema(description = "分片总数，至少为 1；分片大小由服务端约定（默认 5MB）", example = "2",
-            requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "分片总数，必须等于 ceil(size / 服务端分片大小)，初始化接口会校验；分片大小由服务端下发（默认 5MB）",
+            example = "2", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotNull(message = "分片总数不能为空")
     @Min(value = 1, message = "分片总数至少为 1")
     private Integer chunkTotal;

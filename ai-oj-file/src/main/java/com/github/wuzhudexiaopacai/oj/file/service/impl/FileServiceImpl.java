@@ -127,9 +127,12 @@ public class FileServiceImpl implements FileService {
 
     @Override
     public UploadInitVO initUpload(UploadInitRequest request) {
+        Long uploaderId = SecurityUtils.requireLogin().getId();
+        validateInitRequest(request);
         String md5 = request.getMd5();
-        FileRecord existing = selectByMd5(md5);
-        // 秒传：MD5 命中已完成文件，直接返回
+        // 秒传/续传只匹配当前用户自己的记录：uk_md5_uploader 保证同一 md5 在不同用户下互不可见、互不可改
+        FileRecord existing = selectByMd5AndUploader(md5, uploaderId);
+        // 秒传：本人 MD5 命中已完成文件，直接返回
         if (existing != null && Integer.valueOf(STATUS_COMPLETED).equals(existing.getStatus())) {
             return UploadInitVO.builder()
                     .fileId(existing.getId())
@@ -147,7 +150,7 @@ public class FileServiceImpl implements FileService {
                     .chunkSize(fileUploadProperties.getChunkSize())
                     .build();
         }
-        // 超时清理后的记录仍被 uk_md5 占用：重置为上传中，否则同一文件将永远只能拿到已失效会话
+        // 超时清理后的记录仍被 (md5, uploader) 唯一键占用：重置为上传中，否则同一文件将永远只能拿到已失效会话
         if (existing != null && Integer.valueOf(STATUS_CLEANED).equals(existing.getStatus())) {
             String bizType = StrUtil.blankToDefault(request.getBizType(), "common");
             FileRecord reset = new FileRecord();
@@ -158,7 +161,7 @@ public class FileServiceImpl implements FileService {
             reset.setChunkDone(0);
             reset.setUploadId(COMPOSE_UPLOAD_ID);
             reset.setBizType(bizType);
-            reset.setUploaderId(SecurityUtils.currentUserIdOrNull());
+            reset.setUploaderId(uploaderId);
             reset.setStatus(STATUS_UPLOADING);
             fileRecordMapper.updateById(reset);
             cacheUploadContext(md5, request, bizType);
@@ -169,6 +172,44 @@ public class FileServiceImpl implements FileService {
                     .uploadedChunks(List.of())
                     .chunkSize(fileUploadProperties.getChunkSize())
                     .build();
+        }
+
+        // 跨用户秒传：其他用户已上传过相同内容（同 md5），复用 MinIO 对象为当前用户建一条独立记录，
+        // 既避免重复占用存储，也保证下载时 uploader 校验能通过（否则直接返回他人 fileId 会导致 403）
+        FileRecord reusable = selectCompletedByMd5(md5);
+        if (reusable != null && objectExists(reusable.getObjectName())) {
+            FileRecord copy = new FileRecord();
+            copy.setMd5(md5);
+            copy.setFileName(request.getFileName());
+            copy.setObjectName(reusable.getObjectName());
+            copy.setBucket(reusable.getBucket());
+            copy.setFileSize(request.getSize());
+            copy.setContentType(reusable.getContentType() == null ? "" : reusable.getContentType());
+            copy.setChunkTotal(request.getChunkTotal());
+            copy.setChunkDone(request.getChunkTotal());
+            copy.setUploadId(COMPOSE_UPLOAD_ID);
+            copy.setBizType(StrUtil.blankToDefault(request.getBizType(), "common"));
+            copy.setUploaderId(uploaderId);
+            copy.setStatus(STATUS_COMPLETED);
+            try {
+                fileRecordMapper.insert(copy);
+                return UploadInitVO.builder()
+                        .fileId(copy.getId())
+                        .uploaded(true)
+                        .uploadedChunks(List.of())
+                        .chunkSize(fileUploadProperties.getChunkSize())
+                        .build();
+            } catch (DuplicateKeyException e) {
+                // 并发初始化：唯一键兜底，回读本人记录返回
+                FileRecord concurrent = selectByMd5AndUploader(md5, uploaderId);
+                Asserts.notNull(concurrent, "文件记录初始化冲突，请重试");
+                return UploadInitVO.builder()
+                        .fileId(concurrent.getId())
+                        .uploaded(Integer.valueOf(STATUS_COMPLETED).equals(concurrent.getStatus()))
+                        .uploadedChunks(uploadedChunks(md5))
+                        .chunkSize(fileUploadProperties.getChunkSize())
+                        .build();
+            }
         }
 
         // 全新上传：落库 + Redis 上下文 + 延时清理消息
@@ -183,13 +224,13 @@ public class FileServiceImpl implements FileService {
         record.setChunkDone(0);
         record.setUploadId(COMPOSE_UPLOAD_ID);
         record.setBizType(StrUtil.blankToDefault(request.getBizType(), "common"));
-        record.setUploaderId(SecurityUtils.currentUserIdOrNull());
+        record.setUploaderId(uploaderId);
         record.setStatus(STATUS_UPLOADING);
         try {
             fileRecordMapper.insert(record);
         } catch (DuplicateKeyException e) {
-            // 并发初始化：uk_md5 兜底，转为续传返回
-            FileRecord concurrent = selectByMd5(md5);
+            // 并发初始化：uk_md5_uploader 兜底，转为续传返回
+            FileRecord concurrent = selectByMd5AndUploader(md5, uploaderId);
             Asserts.notNull(concurrent, "文件记录初始化冲突，请重试");
             return UploadInitVO.builder()
                     .fileId(concurrent.getId())
@@ -241,10 +282,18 @@ public class FileServiceImpl implements FileService {
 
     @Override
     public void uploadChunk(String md5, Integer seq, MultipartFile file) {
-        FileRecord record = selectByMd5(md5);
+        Long uploaderId = SecurityUtils.requireLogin().getId();
+        FileRecord record = selectByMd5AndUploader(md5, uploaderId);
         Asserts.notNull(record, "上传会话不存在，请先初始化");
         Asserts.isTrue(Integer.valueOf(STATUS_UPLOADING).equals(record.getStatus()), "上传会话已结束，无法继续传分片");
         Asserts.isTrue(seq != null && seq >= 1 && seq <= record.getChunkTotal(), "分片序号不合法");
+        Asserts.isTrue(file != null && !file.isEmpty(), "分片内容不能为空");
+        long chunkSize = fileUploadProperties.getChunkSize();
+        Asserts.isTrue(file.getSize() <= chunkSize, "分片大小超过上限 " + chunkSize + " 字节");
+        if (seq < record.getChunkTotal()) {
+            // 非末尾分片必须是满片，保证 chunkTotal 与文件大小自洽
+            Asserts.isTrue(file.getSize() == chunkSize, "非末尾分片大小必须为 " + chunkSize + " 字节");
+        }
 
         String chunkObject = chunkObjectKey(md5, seq);
         try {
@@ -267,8 +316,9 @@ public class FileServiceImpl implements FileService {
 
     @Override
     public UploadInitVO merge(FileMergeRequest request) {
+        Long uploaderId = SecurityUtils.requireLogin().getId();
         String md5 = request.getMd5();
-        FileRecord record = selectByMd5(md5);
+        FileRecord record = selectByMd5AndUploader(md5, uploaderId);
         Asserts.notNull(record, "上传会话不存在，请先初始化");
         // 已合并完成（幂等标记过期后的重复请求），直接返回成功
         if (Integer.valueOf(STATUS_COMPLETED).equals(record.getStatus())) {
@@ -496,15 +546,74 @@ public class FileServiceImpl implements FileService {
     }
 
     /**
-     * 按 MD5 查询文件记录
+     * 按 MD5 + 上传者查询文件记录（上传会话只对创建者可见，防止越权写分片/合并他人会话）
      *
-     * @param md5 文件 MD5
+     * @param md5        文件 MD5
+     * @param uploaderId 上传者 ID
      * @return 文件记录（不存在返回 null）
      */
-    private FileRecord selectByMd5(String md5) {
+    private FileRecord selectByMd5AndUploader(String md5, Long uploaderId) {
         return fileRecordMapper.selectOne(new LambdaQueryWrapper<FileRecord>()
                 .eq(FileRecord::getMd5, md5)
+                .eq(FileRecord::getUploaderId, uploaderId)
                 .last("limit 1"));
+    }
+
+    /**
+     * 查询任一用户已完成的同 MD5 记录（跨用户秒传复用 MinIO 对象，避免重复存储）
+     *
+     * @param md5 文件 MD5
+     * @return 已完成记录（不存在返回 null）
+     */
+    private FileRecord selectCompletedByMd5(String md5) {
+        return fileRecordMapper.selectOne(new LambdaQueryWrapper<FileRecord>()
+                .eq(FileRecord::getMd5, md5)
+                .eq(FileRecord::getStatus, STATUS_COMPLETED)
+                .last("limit 1"));
+    }
+
+    /**
+     * 初始化参数自洽校验：文件大小有上限，分片总数必须与分片大小匹配
+     * <p>
+     * 分片大小由服务端下发（UploadInitVO.chunkSize），因此 chunkTotal 必须严格等于
+     * ceil(size / chunkSize)，否则可声明极小 chunkTotal 上传超大分片，或声明极大 chunkTotal 拼出无上限对象。
+     *
+     * @param request 初始化请求
+     */
+    private void validateInitRequest(UploadInitRequest request) {
+        Asserts.notNull(request.getSize(), "文件大小不能为空");
+        Asserts.notNull(request.getChunkTotal(), "分片总数不能为空");
+        long size = request.getSize();
+        Asserts.isTrue(size > 0, "文件大小必须大于 0");
+        long maxFileSize = fileUploadProperties.getMaxFileSizeBytes();
+        Asserts.isTrue(size <= maxFileSize, "文件大小超过上限 " + maxFileSize + " 字节");
+        long chunkSize = fileUploadProperties.getChunkSize();
+        Asserts.isTrue(chunkSize > 0, "分片大小配置非法");
+        long expectedChunkTotal = (size + chunkSize - 1) / chunkSize;
+        Asserts.isTrue(expectedChunkTotal == request.getChunkTotal(),
+                "分片总数与文件大小不匹配，按分片大小 " + chunkSize + " 字节应为 " + expectedChunkTotal + " 片");
+    }
+
+    /**
+     * MinIO 对象是否存在（跨用户秒传前校验，避免复用已丢失的对象生成无效记录）
+     *
+     * @param objectName 对象名
+     * @return true 存在
+     */
+    private boolean objectExists(String objectName) {
+        if (StrUtil.isBlank(objectName)) {
+            return false;
+        }
+        try {
+            minioClient.statObject(StatObjectArgs.builder()
+                    .bucket(minioConfig.getBucket())
+                    .object(objectName)
+                    .build());
+            return true;
+        } catch (Exception e) {
+            log.warn("跨用户秒传对象不存在或不可访问 objectName={}", objectName, e);
+            return false;
+        }
     }
 
     /**
