@@ -171,8 +171,11 @@ pipeline {
             env.CHANGED_SERVICES.split(',').each { svc ->
               def img = "${REGISTRY}/${svc}:${IMAGE_TAG}"
               // Deployment 名为 ai-oj-<svc>，容器名为短名 <svc>（与 k8s/*.yaml 一致）
-              sh "kubectl --kubeconfig=${KUBECONFIG_FILE} -n ${NS} set image deploy/ai-oj-${svc} ${svc}=${img}"
-              sh "kubectl --kubeconfig=${KUBECONFIG_FILE} -n ${NS} rollout status deploy/ai-oj-${svc} --timeout=180s"
+              // \$ 转义：交给 shell 读取环境变量，避免 Groovy 插值把凭据路径打进日志
+              sh """
+                kubectl --kubeconfig="\$KUBECONFIG_FILE" -n ${NS} set image deploy/ai-oj-${svc} ${svc}=${img}
+                kubectl --kubeconfig="\$KUBECONFIG_FILE" -n ${NS} rollout status deploy/ai-oj-${svc} --timeout=180s
+              """
             }
           }
         }

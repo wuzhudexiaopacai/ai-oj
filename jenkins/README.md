@@ -83,19 +83,56 @@ mvn -v; buildctl --version; kubectl version --client'
 | `gitee-cred` | Username with password | Gitee 用户名 + 私人令牌（拉代码） |
 | `kubeconfig-ai-oj` | Secret file | k3s kubeconfig（建议用专用 ServiceAccount，只授权 `ai-oj` 命名空间） |
 
-建议不要直接把 admin kubeconfig 给 Jenkins。最小权限 RBAC（在 k3s 上执行）：
+建议不要直接把 admin kubeconfig 给 Jenkins。最小权限 RBAC 已写在 [`k8s/45-jenkins-rbac.yaml`](../k8s/45-jenkins-rbac.yaml)，在 k3s 宿主机执行：
 
 ```bash
-kubectl -n ai-oj create serviceaccount jenkins-deployer
-kubectl -n ai-oj create role jenkins-deployer \
-  --verb=get,list,patch,update --resource=deployments
-kubectl -n ai-oj create role pods-reader \
-  --verb=get,list --resource=pods
-kubectl -n ai-oj create rolebinding jenkins-deployer \
-  --role=jenkins-deployer --serviceaccount=ai-oj:jenkins-deployer
-kubectl -n ai-oj create rolebinding jenkins-deployer-pods \
-  --role=pods-reader --serviceaccount=ai-oj:jenkins-deployer
+kubectl apply -f k8s/45-jenkins-rbac.yaml
 ```
+
+生成 kubeconfig（k3s ≥ 1.24 的 ServiceAccount 不再自动创建 Secret，必须用 `create token` 现取令牌）：
+
+```bash
+SA=jenkins-deployer
+NS=ai-oj
+SERVER=https://10.9.26.88:6443
+
+TOKEN=$(kubectl -n $NS create token $SA --duration=8760h)
+CA=$(sudo base64 -w0 /var/lib/rancher/k3s/server/tls/server-ca.crt)
+
+cat > /tmp/kubeconfig-ai-oj <<EOF
+apiVersion: v1
+kind: Config
+clusters:
+  - name: ai-oj
+    cluster:
+      server: ${SERVER}
+      certificate-authority-data: ${CA}
+users:
+  - name: ${SA}
+    user:
+      token: ${TOKEN}
+contexts:
+  - name: ai-oj
+    context:
+      cluster: ai-oj
+      user: ${SA}
+      namespace: ${NS}
+current-context: ai-oj
+EOF
+chmod 600 /tmp/kubeconfig-ai-oj
+```
+
+验证权限（期望输出依次为 yes / yes / no）：
+
+```bash
+kubectl --kubeconfig=/tmp/kubeconfig-ai-oj auth can-i patch deployments -n ai-oj
+kubectl --kubeconfig=/tmp/kubeconfig-ai-oj auth can-i list pods -n ai-oj
+kubectl --kubeconfig=/tmp/kubeconfig-ai-oj auth can-i patch deployments -n default
+```
+
+在 Jenkins 中：Manage Jenkins → Credentials → System → Global credentials → Add Credentials，Kind 选 **Secret file**，ID 填 `kubeconfig-ai-oj`，File 选择该 kubeconfig 文件。
+
+> `create token --duration=8760h` 的令牌有效期约 1 年，到期后重新生成并更新凭据即可。
 
 ---
 
