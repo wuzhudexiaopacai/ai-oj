@@ -8,7 +8,12 @@ metadata:
   namespace: ai-oj
 data:
   buildkitd.toml: |
-    root = "/var/lib/buildkit"
+    # 必须与宿主机挂载路径完全一致：BuildKit 会把该路径传给宿主机 containerd 做 bind mount
+    root = "/data/ai-oj/buildkit"
+
+    # Docker Hub 国内镜像（与宿主机 /etc/rancher/k3s/registries.yaml 保持一致）
+    [registry."docker.io"]
+      mirrors = ["docker.m.daocloud.io", "docker.1panel.live", "docker.1ms.run"]
 
     [grpc]
       address = ["tcp://0.0.0.0:1234"]
@@ -65,7 +70,7 @@ spec:
             privileged: true
           resources:
             requests:
-              cpu: 250m
+              cpu: 100m
               memory: 512Mi
             limits:
               cpu: 2
@@ -76,8 +81,19 @@ spec:
               readOnly: true
             - name: containerd-socket
               mountPath: /run/k3s/containerd/containerd.sock
+            # containerd worker 需要直接访问 containerd 数据根目录（返回的 overlay 挂载路径是宿主机绝对路径）
+            - name: containerd-root
+              mountPath: /var/lib/rancher/k3s/agent/containerd
+            # OTel 调试 socket 会被 bind mount 进构建容器，宿主机 containerd 必须能在同一路径看到
+            - name: run-buildkit
+              mountPath: /run/buildkit
+            # BuildKit 在 Pod 内创建 stdout/stderr FIFO，宿主机 shim 需要按同一路径打开
+            - name: run-containerd
+              mountPath: /run/containerd
             - name: buildkit-data
-              mountPath: /var/lib/buildkit
+              mountPath: /data/ai-oj/buildkit
+              # 让 Pod 内创建的 bind mount 传播到宿主机，containerd 才能看到 rootfs
+              mountPropagation: Bidirectional
       volumes:
         - name: config
           configMap:
@@ -86,6 +102,18 @@ spec:
           hostPath:
             path: /run/k3s/containerd/containerd.sock
             type: Socket
+        - name: containerd-root
+          hostPath:
+            path: /var/lib/rancher/k3s/agent/containerd
+            type: Directory
+        - name: run-buildkit
+          hostPath:
+            path: /run/buildkit
+            type: DirectoryOrCreate
+        - name: run-containerd
+          hostPath:
+            path: /run/containerd
+            type: DirectoryOrCreate
         - name: buildkit-data
           hostPath:
             path: /data/ai-oj/buildkit
