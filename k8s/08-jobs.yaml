@@ -12,8 +12,6 @@ spec:
         app: minio-init
     spec:
       restartPolicy: Never
-      nodeSelector:
-        kubernetes.io/hostname: k8s02
       containers:
         - name: mc
           image: docker.io/minio/mc:latest
@@ -43,8 +41,6 @@ spec:
         app: nacos-config-import
     spec:
       restartPolicy: Never
-      nodeSelector:
-        kubernetes.io/hostname: k8s02
       containers:
         - name: curl
           image: docker.io/curlimages/curl:8.10.0

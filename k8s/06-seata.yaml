@@ -30,8 +30,6 @@ spec:
       labels:
         app: seata-server
     spec:
-      nodeSelector:
-        kubernetes.io/hostname: k8s03
       containers:
         - name: seata
           image: docker.io/apache/seata-server:2.3.0

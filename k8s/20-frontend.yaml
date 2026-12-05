@@ -29,8 +29,6 @@ spec:
       labels:
         app: ai-oj-frontend
     spec:
-      nodeSelector:
-        kubernetes.io/hostname: k8s02
       containers:
         - name: frontend
           image: docker.io/ai-oj/frontend:1.0
@@ -52,7 +50,7 @@ spec:
             periodSeconds: 20
           resources:
             requests:
-              cpu: 50m
+              cpu: 20m
               memory: 64Mi
             limits:
               cpu: 300m

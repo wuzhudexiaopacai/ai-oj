@@ -35,8 +35,6 @@ spec:
       labels:
         app: nacos
     spec:
-      nodeSelector:
-        kubernetes.io/hostname: k8s02
       containers:
         - name: nacos
           image: docker.io/nacos/nacos-server:v2.4.3
@@ -86,7 +84,7 @@ spec:
             periodSeconds: 20
           resources:
             requests:
-              cpu: 250m
+              cpu: 100m
               memory: 512Mi
             limits:
               cpu: "1"

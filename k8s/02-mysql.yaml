@@ -29,8 +29,6 @@ spec:
       labels:
         app: mysql
     spec:
-      nodeSelector:
-        kubernetes.io/hostname: k8s02
       containers:
         - name: mysql
           image: docker.io/library/mysql:8.0.40
@@ -73,7 +71,7 @@ spec:
             periodSeconds: 20
           resources:
             requests:
-              cpu: 250m
+              cpu: 100m
               memory: 512Mi
             limits:
               cpu: "1"
