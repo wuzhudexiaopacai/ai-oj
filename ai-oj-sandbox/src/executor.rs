@@ -1,23 +1,21 @@
 //! 核心执行器：编译、单 case 运行、答案比对、SPJ
 
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bollard::models::HostConfig;
 use tokio::fs;
 use tokio::io::AsyncReadExt;
 use uuid::Uuid;
 
+use crate::backend::{container_name, ExecRequest, RunLimits, SandboxBackend};
 use crate::config::AppConfig;
-use crate::docker::DockerManager;
 use crate::error::SandboxError;
 use crate::language::{LanguageConfig, LanguageRegistry};
 use crate::model::*;
 
 #[derive(Clone)]
 pub struct Executor {
-    docker: DockerManager,
+    backend: Arc<dyn SandboxBackend>,
     config: Arc<AppConfig>,
 }
 
@@ -31,48 +29,34 @@ struct CaseRunOutcome {
 }
 
 impl Executor {
-    pub fn new(docker: DockerManager, config: AppConfig) -> Self {
+    pub fn new(backend: Arc<dyn SandboxBackend>, config: AppConfig) -> Self {
         Self {
-            docker,
+            backend,
             config: Arc::new(config),
         }
     }
 
-    /// 编译容器安全限制：断网、drop 所有 capabilities、限制进程数与内存、
-    /// 禁止提权；根文件系统需可写（编译器会写临时文件），通过 tmpfs 限制 /tmp
-    fn compile_host_config(&self) -> HostConfig {
-        HostConfig {
-            network_mode: Some("none".to_string()),
-            memory: Some((self.config.compile_memory_mb * 1024 * 1024) as i64),
-            pids_limit: Some(128),
-            cap_drop: Some(vec!["ALL".to_string()]),
-            security_opt: Some(vec!["no-new-privileges=true".to_string()]),
-            tmpfs: Some(HashMap::from([(
-                "/tmp".to_string(),
-                "rw,nosuid,nodev,size=512m".to_string(),
-            )])),
-            auto_remove: Some(false),
-            ..Default::default()
+    /// 编译阶段限制：不限 CPU、进程数 128；根文件系统可写（编译器会写临时文件），
+    /// /tmp tmpfs 512m。断网/降权/禁止提权等公共基线由各后端统一附加
+    fn compile_limits(&self) -> RunLimits {
+        RunLimits {
+            memory_bytes: (self.config.compile_memory_mb * 1024 * 1024) as i64,
+            nano_cpus: None,
+            pids_limit: 128,
+            readonly_rootfs: false,
+            tmpfs_tmp_size: "512m".to_string(),
         }
     }
 
-    /// 运行容器安全限制：只读根文件系统（唯一可写为 /work 挂载点与 /tmp tmpfs）、
-    /// 断网、1 CPU、drop 所有 capabilities、禁止提权、限制进程数
-    fn run_host_config(&self, memory_bytes: i64) -> HostConfig {
-        HostConfig {
-            network_mode: Some("none".to_string()),
-            memory: Some(memory_bytes),
+    /// 运行阶段限制：1 CPU、只读根文件系统（唯一可写为 /work 挂载点与 /tmp tmpfs 64m）、
+    /// 进程数 64
+    fn run_limits(&self, memory_bytes: i64) -> RunLimits {
+        RunLimits {
+            memory_bytes,
             nano_cpus: Some(1_000_000_000),
-            pids_limit: Some(64),
-            cap_drop: Some(vec!["ALL".to_string()]),
-            security_opt: Some(vec!["no-new-privileges=true".to_string()]),
-            readonly_rootfs: Some(true),
-            tmpfs: Some(HashMap::from([(
-                "/tmp".to_string(),
-                "rw,nosuid,nodev,size=64m".to_string(),
-            )])),
-            auto_remove: Some(false),
-            ..Default::default()
+            pids_limit: 64,
+            readonly_rootfs: true,
+            tmpfs_tmp_size: "64m".to_string(),
         }
     }
 
@@ -95,16 +79,16 @@ impl Executor {
             });
         };
         let result = self
-            .docker
-            .run_container(
-                container_name,
-                &lang.image,
-                cmd.clone(),
+            .backend
+            .execute(ExecRequest {
+                name: container_name,
+                image: &lang.image,
+                cmd: cmd.clone(),
                 task_id,
-                &self.config.work_dir,
-                self.compile_host_config(),
-                Duration::from_secs(self.config.compile_timeout_secs),
-            )
+                work_dir: &self.config.work_dir,
+                limits: self.compile_limits(),
+                timeout: Duration::from_secs(self.config.compile_timeout_secs),
+            })
             .await?;
         // 退出码非 0 或兜底超时都视为编译失败
         let success = !result.timed_out && result.exit_code == 0;
@@ -162,21 +146,21 @@ impl Executor {
             run_cmd = run_cmd,
             seq = seq
         );
-        let name = self.docker.container_name(task_id, &format!("case-{seq}"));
+        let name = container_name(&self.config.container_prefix, task_id, &format!("case-{seq}"));
 
         let start = Instant::now();
         let result = self
-            .docker
-            .run_container(
-                &name,
-                &lang.image,
-                vec!["sh".into(), "-c".into(), shell_cmd],
+            .backend
+            .execute(ExecRequest {
+                name: &name,
+                image: &lang.image,
+                cmd: vec!["sh".into(), "-c".into(), shell_cmd],
                 task_id,
-                &self.config.work_dir,
-                self.run_host_config(mem_bytes),
+                work_dir: &self.config.work_dir,
+                limits: self.run_limits(mem_bytes),
                 // 兜底超时：容器内 timeout 之外再 +2s
-                Duration::from_millis(limit_ms + 2000),
-            )
+                timeout: Duration::from_millis(limit_ms + 2000),
+            })
             .await?;
         let elapsed_ms = start.elapsed().as_millis() as u64;
         // 优先使用容器内测得的真实运行耗时（不含容器启动），拿不到时用外层 elapsed 兜底
@@ -247,17 +231,18 @@ impl Executor {
         write_shared_file(&format!("{spj_dir}/{}", lang.source_file), spj.code.as_bytes()).await?;
         match &lang.compile_cmd {
             Some(cmd) => {
+                let spj_work_dir = format!("{}/spj", self.config.work_dir);
                 let result = self
-                    .docker
-                    .run_container(
-                        container_name,
-                        &lang.image,
-                        cmd.clone(),
+                    .backend
+                    .execute(ExecRequest {
+                        name: container_name,
+                        image: &lang.image,
+                        cmd: cmd.clone(),
                         task_id,
-                        &format!("{}/spj", self.config.work_dir),
-                        self.compile_host_config(),
-                        Duration::from_secs(self.config.compile_timeout_secs),
-                    )
+                        work_dir: &spj_work_dir,
+                        limits: self.compile_limits(),
+                        timeout: Duration::from_secs(self.config.compile_timeout_secs),
+                    })
                     .await?;
                 Ok(CompileInfo {
                     success: !result.timed_out && result.exit_code == 0,
@@ -289,17 +274,18 @@ impl Executor {
             "timeout 10 {} ../case_{}.in ../case_{}.expected ../case_{}.out",
             run_cmd, seq, seq, seq
         );
+        let spj_work_dir = format!("{}/spj", self.config.work_dir);
         let result = self
-            .docker
-            .run_container(
-                container_name,
-                &lang.image,
-                vec!["sh".into(), "-c".into(), shell_cmd],
+            .backend
+            .execute(ExecRequest {
+                name: container_name,
+                image: &lang.image,
+                cmd: vec!["sh".into(), "-c".into(), shell_cmd],
                 task_id,
-                &format!("{}/spj", self.config.work_dir),
-                self.run_host_config(256 * 1024 * 1024),
-                Duration::from_secs(12),
-            )
+                work_dir: &spj_work_dir,
+                limits: self.run_limits(256 * 1024 * 1024),
+                timeout: Duration::from_secs(12),
+            })
             .await?;
         Ok(spj_status(result.timed_out, result.exit_code))
     }
@@ -317,7 +303,7 @@ impl Executor {
             .await;
         // 清理：无论成功失败都删除本次任务的所有子容器
         for name in &containers {
-            let _ = self.docker.remove_container(name).await;
+            let _ = self.backend.remove_container(name).await;
         }
         // 任务目录异步删除，不阻塞响应
         let dir = self.task_dir(&task_id);
@@ -354,7 +340,7 @@ impl Executor {
         write_shared_file(&format!("{task_dir}/{}", lang.source_file), req.code.as_bytes()).await?;
 
         // 1. 编译用户代码
-        let compile_name = self.docker.container_name(task_id, "compile");
+        let compile_name = container_name(&self.config.container_prefix, task_id, "compile");
         containers.push(compile_name.clone());
         let compile = self.compile(task_id, lang, &compile_name).await?;
 
@@ -383,7 +369,7 @@ impl Executor {
 
         // 2. 可选：编译 SPJ checker；checker 编译失败属于系统侧问题，整体 SE
         if let Some(spj) = &req.spj {
-            let spj_compile_name = self.docker.container_name(task_id, "spj-compile");
+            let spj_compile_name = container_name(&self.config.container_prefix, task_id, "spj-compile");
             containers.push(spj_compile_name.clone());
             let info = self
                 .compile_spj(registry, task_id, spj, &spj_compile_name)
@@ -430,9 +416,11 @@ impl Executor {
                 .await?;
             }
 
-            let name = self
-                .docker
-                .container_name(task_id, &format!("case-{}", case.seq));
+            let name = container_name(
+                &self.config.container_prefix,
+                task_id,
+                &format!("case-{}", case.seq),
+            );
             containers.push(name.clone());
             let outcome = self
                 .run_case(
@@ -449,9 +437,11 @@ impl Executor {
             let final_status = match outcome.status {
                 Status::Accepted => match &req.spj {
                     Some(spj) => {
-                        let spj_name = self
-                            .docker
-                            .container_name(task_id, &format!("spj-{}", case.seq));
+                        let spj_name = container_name(
+                            &self.config.container_prefix,
+                            task_id,
+                            &format!("spj-{}", case.seq),
+                        );
                         containers.push(spj_name.clone());
                         self.run_spj(registry, task_id, case.seq, spj, &spj_name)
                             .await?
@@ -519,7 +509,7 @@ impl Executor {
             write_shared_file(&format!("{task_dir}/case_0.in"), req.stdin.as_bytes()).await?;
 
             // 编译阶段
-            let compile_name = self.docker.container_name(&task_id, "compile");
+            let compile_name = container_name(&self.config.container_prefix, &task_id, "compile");
             containers.push(compile_name.clone());
             let compile = self.compile(&task_id, lang, &compile_name).await?;
             if !compile.success {
@@ -559,7 +549,7 @@ impl Executor {
         .await;
 
         for name in &containers {
-            let _ = self.docker.remove_container(name).await;
+            let _ = self.backend.remove_container(name).await;
         }
         let dir = task_dir.clone();
         tokio::spawn(async move {

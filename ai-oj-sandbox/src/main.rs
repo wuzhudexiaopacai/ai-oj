@@ -1,9 +1,11 @@
+mod backend;
 mod cleanup;
 mod config;
 mod docker;
 mod error;
 mod executor;
 mod handler;
+mod isolate;
 mod language;
 mod model;
 mod pool;
@@ -19,10 +21,12 @@ use axum::{
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
+use crate::backend::SandboxBackend;
 use crate::config::AppConfig;
 use crate::docker::DockerManager;
 use crate::executor::Executor;
 use crate::handler::AppState;
+use crate::isolate::IsolateBackend;
 use crate::language::LanguageRegistry;
 use crate::pool::ElasticLimiter;
 
@@ -47,9 +51,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 确保工作目录存在（容器内挂载点 /work）
     tokio::fs::create_dir_all(&config.work_dir).await?;
 
-    // 连接宿主 Docker，并清理上次运行残留的子容器
-    let docker = DockerManager::connect(&config)?;
-    docker.cleanup_stale().await;
+    // 按配置选择执行后端（策略模式），并清理上次运行残留的执行实例
+    let backend: Arc<dyn SandboxBackend> = match config.backend.as_str() {
+        "docker" => Arc::new(DockerManager::connect(&config)?),
+        "isolate" => Arc::new(IsolateBackend::new(&config)?),
+        other => {
+            return Err(format!("未知执行后端: {other}（目前支持: docker, isolate）").into());
+        }
+    };
+    info!(backend = backend.name(), "执行后端初始化完成");
+    backend.cleanup_stale().await;
 
     // 空闲槽位回收：每隔 shrink_interval_secs 收缩一个槽位，直至回落到 core_parallel
     {
@@ -79,7 +90,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    let executor = Executor::new(docker, config.clone());
+    let executor = Executor::new(backend, config.clone());
     let state = Arc::new(AppState {
         registry,
         executor,

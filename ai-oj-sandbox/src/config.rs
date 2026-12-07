@@ -1,7 +1,20 @@
 use serde::Deserialize;
 
+/// 执行后端：默认 Docker（sibling container），预留 isolate 等策略实现
+fn default_backend() -> String {
+    "docker".to_string()
+}
+
 fn default_docker_host() -> String {
     "unix:///var/run/docker.sock".to_string()
+}
+
+fn default_isolate_binary() -> String {
+    "isolate".to_string()
+}
+
+fn default_isolate_root() -> String {
+    "/var/local/lib/isolate".to_string()
 }
 
 /// 请求体默认上限 64MB：题面用例与源代码一次性提交，超大请求直接拒绝
@@ -29,6 +42,9 @@ fn default_shrink_interval_secs() -> u64 {
 #[serde(rename_all = "snake_case")]
 pub struct AppConfig {
     pub listen_addr: String,
+    /// 执行后端：docker（sibling container）；预留 isolate 等策略实现
+    #[serde(default = "default_backend")]
+    pub backend: String,
     /// 峰值并发槽位（线程池 max 语义）
     pub max_parallel: usize,
     /// 常驻并发槽位（线程池 core 语义），自动收敛到 [1, max_parallel]
@@ -46,6 +62,15 @@ pub struct AppConfig {
     /// Docker 守护进程地址：unix:///var/run/docker.sock 或 tcp://docker-socket-proxy:2375
     #[serde(default = "default_docker_host")]
     pub docker_host: String,
+    /// isolate 后端：二进制路径（backend = "isolate" 时生效）
+    #[serde(default = "default_isolate_binary")]
+    pub isolate_binary: String,
+    /// isolate box 根目录
+    #[serde(default = "default_isolate_root")]
+    pub isolate_root: String,
+    /// isolate 是否用 cgroup 限制/统计内存（Java 等虚拟地址空间预留大的语言建议开启）
+    #[serde(default)]
+    pub isolate_use_cgroup: bool,
     /// HTTP 访问令牌；为空表示不校验（仅允许内网部署时使用）
     #[serde(default)]
     pub api_token: Option<String>,
@@ -83,6 +108,9 @@ impl AppConfig {
         if let Some(v) = env("SANDBOX_LISTEN") {
             self.listen_addr = v;
         }
+        if let Some(v) = env("SANDBOX_BACKEND") {
+            self.backend = v;
+        }
         if let Some(v) = env("SANDBOX_WORK_DIR") {
             self.work_dir = v;
         }
@@ -94,6 +122,15 @@ impl AppConfig {
         }
         if let Some(v) = env("SANDBOX_DOCKER_HOST") {
             self.docker_host = v;
+        }
+        if let Some(v) = env("SANDBOX_ISOLATE_BINARY") {
+            self.isolate_binary = v;
+        }
+        if let Some(v) = env("SANDBOX_ISOLATE_ROOT") {
+            self.isolate_root = v;
+        }
+        if let Some(v) = env("SANDBOX_ISOLATE_USE_CGROUP").and_then(|v| v.parse().ok()) {
+            self.isolate_use_cgroup = v;
         }
         if let Some(v) = env("SANDBOX_API_TOKEN") {
             self.api_token = Some(v);
@@ -164,6 +201,12 @@ task_ttl_secs = 300
         let config: AppConfig =
             toml::from_str(&format!("{BASE}\nmax_body_bytes = 1048576")).unwrap();
         assert_eq!(config.max_body_bytes, 1024 * 1024);
+    }
+
+    #[test]
+    fn backend_should_default_to_docker() {
+        let config: AppConfig = toml::from_str(BASE).unwrap();
+        assert_eq!(config.backend, "docker");
     }
 
     #[test]

@@ -1,5 +1,13 @@
 # 沙箱服务配置
 listen_addr = "0.0.0.0:8000"
+# 执行后端（策略模式）：docker = sibling container，isolate = 进程级沙箱（需镜像内安装 isolate 并以 root 运行）；
+# 可通过 SANDBOX_BACKEND 环境变量覆盖
+backend = "docker"
+# isolate 后端配置（backend = "isolate" 时生效）
+# isolate_binary = "isolate"
+# isolate_root = "/var/local/lib/isolate"
+# Java 等虚拟地址空间预留较大的语言建议开启 cgroup 内存限制（需要 cgroup 可写）
+# isolate_use_cgroup = false
 # 最大并行评测任务数（线程池 max 语义）：并发打满时自动扩容到此上限
 max_parallel = 4
 # 常驻并行槽位（线程池 core 语义）：空闲时回落到该数量，不会低于 1

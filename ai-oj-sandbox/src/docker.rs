@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use bollard::container::{
     Config, CreateContainerOptions, InspectContainerOptions, KillContainerOptions,
@@ -20,23 +19,14 @@ use bollard::API_DEFAULT_VERSION;
 use futures_util::StreamExt;
 use tracing::{info, warn};
 
+use crate::backend::{
+    validate_task_id, BackendFuture, ContainerResult, ExecRequest, RunLimits, SandboxBackend,
+};
 use crate::config::AppConfig;
 use crate::error::SandboxError;
 
 /// 子容器运行用户：nobody(65534)，避免以 root 执行不可信代码
 const SANDBOX_USER: &str = "65534:65534";
-
-/// 一次容器执行的完整结果
-pub struct ContainerResult {
-    /// 容器退出码（兜底超时强杀时为 -1）
-    pub exit_code: i64,
-    /// 是否被外层 tokio timeout 兜底强杀（容器内 timeout 命令失效时的双保险）
-    pub timed_out: bool,
-    /// 容器 stdout/stderr 合并日志（编译场景作为 compile_log）
-    pub log: String,
-    /// 运行期间采样到的内存峰值（KB），采样失败为 0
-    pub memory_kb: u64,
-}
 
 const MAX_LOG_BYTES: usize = 64 * 1024;
 
@@ -87,11 +77,6 @@ impl DockerManager {
         })
     }
 
-    /// 子容器统一命名：{前缀}{taskId}-{后缀}，便于按前缀清理残留
-    pub fn container_name(&self, task_id: &str, suffix: &str) -> String {
-        format!("{}{}-{}", self.container_prefix, task_id, suffix)
-    }
-
     /// 单任务挂载：volume ai-oj-work 的 {taskId} 子目录 -> 子容器 /work
     ///
     /// 使用 Docker 卷 subpath（要求 Docker Engine 26+），子容器只能看到本次任务的
@@ -113,22 +98,22 @@ impl DockerManager {
     }
 
     /// 创建并启动一个子容器，等待退出后收集结果。
-    /// 调用方负责传入安全限制（HostConfig）；本函数自动追加"仅本任务目录"的挂载。
-    pub async fn run_container(
-        &self,
-        name: &str,
-        image: &str,
-        cmd: Vec<String>,
-        task_id: &str,
-        container_workdir: &str,
-        host_config: HostConfig,
-        timeout: Duration,
-    ) -> Result<ContainerResult, SandboxError> {
+    /// 安全限制由 ExecRequest.limits 映射为 HostConfig；本函数自动追加"仅本任务目录"的挂载。
+    async fn run_container(&self, req: ExecRequest<'_>) -> Result<ContainerResult, SandboxError> {
+        let ExecRequest {
+            name,
+            image,
+            cmd,
+            task_id,
+            work_dir,
+            limits,
+            timeout,
+        } = req;
         validate_task_id(task_id)?;
         // 防御：同名残留容器先强删
         let _ = self.remove_container(name).await;
 
-        let mut hc = host_config;
+        let mut hc = host_config(&limits);
         let mut mounts = hc.mounts.take().unwrap_or_default();
         mounts.push(self.task_mount(task_id));
         hc.mounts = Some(mounts);
@@ -136,7 +121,7 @@ impl DockerManager {
         let config = Config {
             image: Some(image.to_string()),
             cmd: Some(cmd),
-            working_dir: Some(container_workdir.to_string()),
+            working_dir: Some(work_dir.to_string()),
             // 统一以 nobody 运行，HOME/TMPDIR 指向可写的 tmpfs
             user: Some(SANDBOX_USER.to_string()),
             env: Some(vec![
@@ -330,19 +315,45 @@ impl DockerManager {
     }
 }
 
-/// 任务标识校验：仅允许 ASCII 字母数字与 `-`/`_`，长度 1..=64
-///
-/// 任务目录会作为卷 subpath 使用，必须杜绝 `..`、`/` 等路径穿越字符。
-fn validate_task_id(task_id: &str) -> Result<(), SandboxError> {
-    let valid = !task_id.is_empty()
-        && task_id.len() <= 64
-        && task_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    if valid {
-        Ok(())
-    } else {
-        Err(SandboxError::Internal(format!("非法任务标识: {task_id}")))
+/// 资源/安全限制 -> Docker HostConfig。
+/// 公共安全基线（断网、drop 所有 capabilities、禁止提权、不自动删除）统一在此附加。
+fn host_config(limits: &RunLimits) -> HostConfig {
+    HostConfig {
+        network_mode: Some("none".to_string()),
+        memory: Some(limits.memory_bytes),
+        nano_cpus: limits.nano_cpus,
+        pids_limit: Some(limits.pids_limit),
+        cap_drop: Some(vec!["ALL".to_string()]),
+        security_opt: Some(vec!["no-new-privileges=true".to_string()]),
+        readonly_rootfs: Some(limits.readonly_rootfs),
+        tmpfs: Some(HashMap::from([(
+            "/tmp".to_string(),
+            format!("rw,nosuid,nodev,size={}", limits.tmpfs_tmp_size),
+        )])),
+        auto_remove: Some(false),
+        ..Default::default()
+    }
+}
+
+impl SandboxBackend for DockerManager {
+    fn name(&self) -> &'static str {
+        "docker"
+    }
+
+    fn execute<'a>(
+        &'a self,
+        req: ExecRequest<'a>,
+    ) -> BackendFuture<'a, Result<ContainerResult, SandboxError>> {
+        Box::pin(self.run_container(req))
+    }
+
+    fn remove_container<'a>(&'a self, name: &'a str) -> BackendFuture<'a, Result<(), SandboxError>> {
+        // 方法解析优先命中固有方法，不会递归到 trait 自身
+        Box::pin(self.remove_container(name))
+    }
+
+    fn cleanup_stale<'a>(&'a self) -> BackendFuture<'a, ()> {
+        Box::pin(self.cleanup_stale())
     }
 }
 
