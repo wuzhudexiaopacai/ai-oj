@@ -9,6 +9,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.client.reactive.JdkClientHttpConnector;
 import org.springframework.web.client.RestClient;
@@ -45,6 +46,7 @@ public class AiConfig {
      * @return 聊天模型
      */
     @Bean
+    @Primary
     public ChatModel dashScopeChatModel(AiModelProperties properties) {
         Duration connectTimeout = Duration.ofMillis(properties.getConnectTimeoutMs());
         // 同步客户端（call()：AI 任务、AI 出题等一次性响应）必须配连接/读取超时：

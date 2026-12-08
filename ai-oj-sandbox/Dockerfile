@@ -31,16 +31,20 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=shared \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=shared \
     cargo build --release --locked
 
-# 最终镜像同时包含 isolate 与全部受支持语言的工具链；后端不再拉取语言子容器镜像。
-FROM debian:trixie-slim
-RUN sed -i \
-       -e 's|https\?://deb.debian.org/debian-security|https://mirrors.aliyun.com/debian-security|g' \
-       -e 's|https\?://deb.debian.org/debian|https://mirrors.aliyun.com/debian|g' \
-       /etc/apt/sources.list.d/debian.sources
+# 复用本地 JDK 21 镜像，同时包含 isolate 与全部受支持语言的工具链。
+FROM eclipse-temurin:21-jdk
+RUN set -eux; \
+    for sources in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do \
+      if [ -f "$sources" ]; then \
+        sed -i -e 's|https\?://archive.ubuntu.com/ubuntu|https://mirrors.aliyun.com/ubuntu|g' \
+               -e 's|https\?://security.ubuntu.com/ubuntu|https://mirrors.aliyun.com/ubuntu|g' \
+               "$sources"; \
+      fi; \
+    done
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        ca-certificates libcap2 libseccomp2 \
-       gcc g++ openjdk-21-jdk-headless python3 golang nodejs rustc \
+       gcc g++ python3 golang nodejs rustc \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

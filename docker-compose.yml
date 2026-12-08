@@ -78,7 +78,7 @@ services:
     container_name: ai-oj-monolith-sandbox
     init: true
     # isolate 需要 namespace、mount 与 cgroup v2 管理权限。
-    # 权限较大，因此同时采用私有 cgroup namespace、独立 internal 网络且不发布宿主端口；
+    # 私有 cgroup namespace 中先迁移 init 进程再委托控制器；同时采用独立 internal 网络且不发布宿主端口。
     # 容器内无 Docker socket。若需进一步降权，应在专用评测节点上按 isolate 文档做 cgroup 委托。
     privileged: true
     environment:
