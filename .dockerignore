@@ -1,0 +1,16 @@
+.git
+.github
+.workflow
+.trae
+.idea
+.vscode
+**/target/*
+# runtime.Dockerfile 可选使用宿主机已构建的单体 jar，其余 target 内容仍排除。
+!ai-oj-server/target/ai-oj-server.jar
+**/node_modules
+**/dist
+**/.idea
+**/.vscode
+**/*.log
+.env
+.env.*

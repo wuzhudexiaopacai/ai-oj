@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * JWT 配置（密钥与过期时间由 Nacos 统一下发）
+ * JWT 配置（密钥与过期时间由 application.yml/environment 注入）
  *
  * @author wuzhudexiaopacai
  * @since 1.0

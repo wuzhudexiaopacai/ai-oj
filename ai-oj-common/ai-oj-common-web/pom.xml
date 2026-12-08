@@ -11,7 +11,7 @@
 
     <artifactId>ai-oj-common-web</artifactId>
     <name>ai-oj-common-web</name>
-    <description>业务服务共享：MyBatis-Plus、Redis、Redisson、Spring Security、幂等切面、全局异常、Feign 透传</description>
+    <description>单体共享 Web 能力：MyBatis-Plus、Redis、JWT/RBAC、幂等切面与全局异常</description>
 
     <dependencies>
         <dependency>
@@ -53,32 +53,6 @@
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
-        </dependency>
-        <!-- Sentinel 限流熔断：Dashboard 实时监控 + Nacos 规则持久化（各业务服务共享） -->
-        <dependency>
-            <groupId>com.alibaba.cloud</groupId>
-            <artifactId>spring-cloud-starter-alibaba-sentinel</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.alibaba.cloud</groupId>
-            <artifactId>spring-cloud-alibaba-sentinel-datasource</artifactId>
-        </dependency>
-        <!-- Nacos 规则数据源实现：SCA 数据源组件中为 optional，需显式引入 -->
-        <dependency>
-            <groupId>com.alibaba.csp</groupId>
-            <artifactId>sentinel-datasource-nacos</artifactId>
-        </dependency>
-        <!-- Feign 透传拦截器为可选自动装配，引入方自行添加 openfeign -->
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-openfeign</artifactId>
-            <optional>true</optional>
-        </dependency>
-        <!-- 操作日志异步投递（各业务服务均已引入 RocketMQ） -->
-        <dependency>
-            <groupId>org.apache.rocketmq</groupId>
-            <artifactId>rocketmq-spring-boot-starter</artifactId>
-            <optional>true</optional>
         </dependency>
     </dependencies>
 </project>

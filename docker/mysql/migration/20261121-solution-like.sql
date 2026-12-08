@@ -3,7 +3,7 @@
 -- 适用场景：已初始化过的库（docker/mysql/init 只在首次建卷时执行）
 -- 全新部署无需执行，02-problem.sql 已包含该表
 -- =============================================================
-USE ai_oj_problem;
+USE ai_oj_monolith;
 
 CREATE TABLE IF NOT EXISTS pms_solution_like (
     id          BIGINT   NOT NULL,

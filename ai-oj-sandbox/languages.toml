@@ -1,4 +1,4 @@
-# 语言配置：镜像由宿主预先拉取
+# 语言配置：isolate 后端使用沙箱镜像内预装工具链；image 仅保留给 Docker 后端兼容。
 # time_factor / memory_factor 为补偿系数（如 Java 启动开销大，给 2 倍时间）
 #
 # run_cmd 支持占位符（按题目限制动态渲染，避免把内存参数写死）：

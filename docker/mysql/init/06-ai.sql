@@ -2,8 +2,7 @@
 -- AI-OJ 智能服务库（AI 对话 / 提示词模板）
 -- @author wuzhudexiaopacai
 -- =============================================================
-CREATE DATABASE IF NOT EXISTS ai_oj_ai DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE ai_oj_ai;
+USE ai_oj_monolith;
 
 SET NAMES utf8mb4;
 

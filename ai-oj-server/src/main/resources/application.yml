@@ -1,0 +1,163 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: ai-oj-server
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${MYSQL_HOST:mysql}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:ai_oj_monolith}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_ROOT_PASSWORD:root123456}
+    hikari:
+      maximum-pool-size: ${MYSQL_POOL_MAX_SIZE:30}
+      minimum-idle: ${MYSQL_POOL_MIN_IDLE:5}
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:redis123456}
+      database: ${REDIS_DATABASE:0}
+      timeout: 5000ms
+      lettuce:
+        pool:
+          max-active: 32
+          max-idle: 16
+          min-idle: 4
+          max-wait: 3000ms
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 110MB
+  quartz:
+    job-store-type: jdbc
+    jdbc:
+      # QRTZ 表由数据库初始化脚本创建，禁止重复自动建表
+      initialize-schema: never
+    properties:
+      org:
+        quartz:
+          scheduler:
+            instanceName: ai-oj-server-scheduler
+            instanceId: AUTO
+          jobStore:
+            class: org.springframework.scheduling.quartz.LocalDataSourceJobStore
+            driverDelegateClass: org.quartz.impl.jdbcjobstore.StdJDBCDelegate
+            tablePrefix: QRTZ_
+            isClustered: true
+            clusterCheckinInterval: 10000
+            useProperties: false
+            misfireThreshold: 60000
+          threadPool:
+            class: org.quartz.simpl.SimpleThreadPool
+            threadCount: 8
+            threadPriority: 5
+            threadsInheritContextClassLoaderOfInitializingThread: true
+  ai:
+    dashscope:
+      base-url: ${DASHSCOPE_BASE_URL:https://dashscope.aliyuncs.com}
+      api-key: ${DASHSCOPE_API_KEY:}
+      connect-timeout-ms: 10000
+      read-timeout-ms: 120000
+      chat:
+        options:
+          model: ${DASHSCOPE_MODEL:qwen-plus}
+          temperature: 0.7
+          max-tokens: 2048
+
+ai-oj:
+  jwt:
+    # Base64 编码后的 HS256 密钥，生产环境必须覆盖
+    secret: ${JWT_SECRET:YWktb2otc2VjcmV0LWtleS0yMDI2LXd1emh1ZGV4aWFvcGFjYWk=}
+    expire-minutes: ${JWT_EXPIRE_MINUTES:720}
+  security:
+    white-list:
+      - /api/auth/login
+      - /api/auth/register
+      - /api/auth/captcha
+      - /api/auth/refresh
+      - /api/problem/**
+      - /api/contest/**
+      # 短时签名下载与头像公开访问；其余文件接口需登录
+      - /api/file/download
+      - /files/avatar/**
+      # WebSocket 由各自握手拦截器鉴权/校验参数
+      - /ws/**
+      - /v3/api-docs/**
+      - /doc.html
+      - /webjars/**
+      - /favicon.ico
+      - /error
+  auth:
+    login-max-failures: 5
+    login-lock-minutes: 5
+    register-ip-limit: 5
+  problem:
+    cache:
+      detail-ttl-seconds: 1800
+      list-ttl-seconds: 300
+      null-ttl-seconds: 60
+  judge:
+    progress-ttl-seconds: 3600
+    submit-interval-seconds: 5
+    supported-languages: ${JUDGE_SUPPORTED_LANGUAGES:c,cpp,java,python3,go,javascript,rust}
+    stuck-scan-cron: "${JUDGE_STUCK_SCAN_CRON:0 * * * * ?}"
+    outbox-resend-cron: "${JUDGE_OUTBOX_RESEND_CRON:0/20 * * * * ?}"
+    judge-timeout-seconds: 600
+    sandbox-call-timeout-seconds: 300
+    sandbox-token: ${SANDBOX_API_TOKEN:}
+    remote-read:
+      core-size: 8
+      max-size: 16
+      queue-capacity: 1000
+      keep-alive-seconds: 60
+    sandbox:
+      heartbeat-interval-ms: 30000
+      stale-seconds: 90
+  contest:
+    rank-ttl-seconds: 30
+    status-scan-interval-ms: 5000
+    settle-grace-seconds: 300
+  file:
+    storage-root: ${FILE_STORAGE_ROOT:./data/files}
+    # 为空时复用 JWT 密钥；生产可配置独立随机密钥
+    download-secret: ${FILE_DOWNLOAD_SECRET:}
+    chunk-size: 5242880
+    max-file-size-bytes: 1073741824
+    presign-expire-seconds: 600
+    chunk-expire-minutes: 30
+    clean-delay-seconds: 600
+  ai:
+    rate-limit-per-minute: 10
+    max-memory-rounds: 20
+  generate:
+    model: ${DASHSCOPE_GENERATE_MODEL:qwen-plus-latest}
+    max-tokens: 16384
+    temperature: 0.7
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: ASSIGN_ID
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  mapper-locations: classpath*:/mapper/**/*.xml
+
+oj:
+  log:
+    retention-days: 90
+
+logging:
+  level:
+    root: info
+    com.github.wuzhudexiaopacai: info
+  pattern:
+    level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-}]"

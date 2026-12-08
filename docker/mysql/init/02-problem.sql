@@ -2,8 +2,7 @@
 -- AI-OJ 题库库
 -- @author wuzhudexiaopacai
 -- =============================================================
-CREATE DATABASE IF NOT EXISTS ai_oj_problem DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE ai_oj_problem;
+USE ai_oj_monolith;
 
 SET NAMES utf8mb4;
 
@@ -98,7 +97,7 @@ CREATE TABLE pms_problem_tag (
 ) ENGINE = InnoDB COMMENT '题目标签关联表';
 
 -- -----------------------------
--- 评测用例（大文件走 MinIO）
+-- 评测用例（大文件走 本地磁盘）
 -- -----------------------------
 DROP TABLE IF EXISTS pms_test_case;
 CREATE TABLE pms_test_case (
@@ -107,8 +106,8 @@ CREATE TABLE pms_test_case (
     seq         INT         NOT NULL COMMENT '用例序号',
     input_data  MEDIUMTEXT  NULL COMMENT '输入（小数据直接存库）',
     output_data MEDIUMTEXT  NULL COMMENT '期望输出（小数据直接存库）',
-    input_file  VARCHAR(255) NULL COMMENT 'MinIO 输入文件对象名（大数据）',
-    output_file VARCHAR(255) NULL COMMENT 'MinIO 输出文件对象名（大数据）',
+    input_file  VARCHAR(255) NULL COMMENT '本地磁盘 输入文件对象名（大数据）',
+    output_file VARCHAR(255) NULL COMMENT '本地磁盘 输出文件对象名（大数据）',
     score       INT         NOT NULL DEFAULT 0 COMMENT 'OI 模式该用例分值',
     create_time DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

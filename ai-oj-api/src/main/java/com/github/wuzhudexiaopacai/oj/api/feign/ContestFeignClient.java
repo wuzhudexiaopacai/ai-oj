@@ -2,7 +2,6 @@ package com.github.wuzhudexiaopacai.oj.api.feign;
 
 import com.github.wuzhudexiaopacai.oj.api.dto.ContestRuntimeDTO;
 import com.github.wuzhudexiaopacai.oj.common.core.result.Result;
-import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.annotation.RequestParam;
  * @author wuzhudexiaopacai
  * @since 1.0
  */
-@FeignClient(name = "ai-oj-contest", path = "/internal/contest", contextId = "contestFeignClient")
 public interface ContestFeignClient {
 
     /**

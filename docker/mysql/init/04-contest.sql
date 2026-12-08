@@ -2,8 +2,7 @@
 -- AI-OJ 比赛库
 -- @author wuzhudexiaopacai
 -- =============================================================
-CREATE DATABASE IF NOT EXISTS ai_oj_contest DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE ai_oj_contest;
+USE ai_oj_monolith;
 
 SET NAMES utf8mb4;
 
@@ -74,22 +73,4 @@ CREATE TABLE contest_registration (
     UNIQUE KEY uk_contest_user (contest_id, user_id)
 ) ENGINE = InnoDB COMMENT '比赛报名表';
 
--- 注：比赛成绩记录 contest_record 归属判题库 ai_oj_judge（由判题结果驱动更新，
---     报名时通过 Seata 全局事务在判题服务侧初始化，保证与报名记录同生共死）
-
--- -----------------------------
--- Seata AT 模式 undo_log（contest 为分布式事务发起方）
--- -----------------------------
-DROP TABLE IF EXISTS undo_log;
-CREATE TABLE undo_log (
-    id            BIGINT       NOT NULL AUTO_INCREMENT,
-    branch_id     BIGINT       NOT NULL,
-    xid           VARCHAR(128) NOT NULL,
-    context       VARCHAR(128) NOT NULL,
-    rollback_info LONGBLOB     NOT NULL,
-    log_status    INT          NOT NULL,
-    log_created   DATETIME     NOT NULL,
-    log_modified  DATETIME     NOT NULL,
-    PRIMARY KEY (id),
-    UNIQUE KEY ux_undo_log (xid, branch_id)
-) ENGINE = InnoDB COMMENT 'Seata AT undo_log';
+-- 注：比赛成绩记录 contest_record 与报名表同库，报名时由本地事务一并初始化。

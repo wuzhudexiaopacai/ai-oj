@@ -289,7 +289,7 @@ fn build_run_args(
     args
 }
 
-/// isolate meta 文件的关键字段（key=value 逐行，其余键忽略）
+/// isolate meta 文件的关键字段（上游使用 key:value；兼容 key=value，其余键忽略）
 #[derive(Default)]
 struct IsolateMeta {
     max_rss_kb: u64,
@@ -320,7 +320,7 @@ impl IsolateMeta {
 fn parse_meta(text: &str) -> IsolateMeta {
     let mut meta = IsolateMeta::default();
     for line in text.lines() {
-        let Some((key, value)) = line.split_once('=') else {
+        let Some((key, value)) = line.split_once(':').or_else(|| line.split_once('=')) else {
             continue;
         };
         let value = value.trim();
@@ -409,6 +409,15 @@ mod tests {
         assert!(joined.contains("--cg "));
         assert!(joined.contains("--cg-mem=262144"));
         assert!(!joined.contains("--mem="));
+    }
+
+    #[test]
+    fn parse_meta_should_read_upstream_colon_format() {
+        let meta =
+            parse_meta("time:0.012\ntime-wall:0.034\nmax-rss:3524\ncg-mem:4096\nexitcode:0\n");
+        assert_eq!(meta.max_rss_kb, 3524);
+        assert_eq!(meta.memory_kb(), 4096);
+        assert_eq!(meta.exit_code(), 0);
     }
 
     #[test]

@@ -2,7 +2,6 @@ package com.github.wuzhudexiaopacai.oj.api.feign;
 
 import com.github.wuzhudexiaopacai.oj.api.dto.UserBriefDTO;
 import com.github.wuzhudexiaopacai.oj.common.core.result.Result;
-import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
@@ -14,7 +13,6 @@ import java.util.List;
  * @author wuzhudexiaopacai
  * @since 1.0
  */
-@FeignClient(name = "ai-oj-auth", path = "/internal/user", contextId = "authFeignClient")
 public interface AuthFeignClient {
 
     /**

@@ -1,6 +1,6 @@
 import request from '../request'
 
-/** 文件服务（ai-oj-file） */
+/** 单体文件接口 */
 
 /**
  * 上传头像（仅图片，最大 2MB）

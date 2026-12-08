@@ -12,7 +12,7 @@
     <artifactId>ai-oj-common</artifactId>
     <packaging>pom</packaging>
     <name>ai-oj-common</name>
-    <description>通用模块聚合：core（零 Spring Web 依赖，网关可用）+ web（业务服务共享）</description>
+    <description>单体通用模块聚合：core（基础能力）+ web（Web/安全/数据访问）</description>
 
     <modules>
         <module>ai-oj-common-core</module>

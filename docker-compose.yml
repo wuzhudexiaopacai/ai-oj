@@ -1,49 +1,36 @@
-# AI-OJ 全栈一键编排
-# 注意：拉取镜像前请先在 Docker Desktop 配置国内镜像加速器（如 https://docker.1ms.run、https://docker.m.daocloud.io）
-# 如需使用本地已有镜像，直接保持同名 tag 即可，compose 优先使用本地镜像
+name: ai-oj-monolith
+
+# AI-OJ 单体版五容器编排：MySQL、Redis、server、sandbox、frontend。
+# 独立项目名、容器名、网络、数据卷与宿主端口，不与 dev 分支部署共享资源。
+# 默认仅绑定宿主机回环地址；生产环境务必在 .env 中替换全部默认密钥。
 
 networks:
-  ai-oj-net:
+  app-net:
+    name: ai-oj-monolith-net
     driver: bridge
-  # 沙箱与 docker-socket-proxy 专用网络：internal 禁止访问外网，缩小 socket 代理暴露面
-  ai-oj-sandbox-net:
+  # 仅 server 与 sandbox 相连；禁止沙箱访问外网及其他业务容器。
+  sandbox-net:
+    name: ai-oj-monolith-sandbox-net
     driver: bridge
     internal: true
 
 volumes:
   mysql-data:
+    name: ai-oj-monolith-mysql-data
   redis-data:
-  nacos-data:
-  minio-data:
-  es-data:
-  ai-oj-work:
-  rocketmq-data:
-  filebeat-data:
-
-# 微服务公共环境变量（Nacos 3.x 默认开启鉴权，默认账号 nacos/nacos）
-x-app-env: &app-env
-  NACOS_ADDR: nacos:8848
-  SPRING_CLOUD_NACOS_USERNAME: nacos
-  SPRING_CLOUD_NACOS_PASSWORD: nacos
-  # 中间件凭据：默认值与 compose 中间件保持一致，生产环境通过宿主机 .env 覆盖
-  MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123456}
-  REDIS_PASSWORD: ${REDIS_PASSWORD:-redis123456}
-  MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-  MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
-  # 沙箱访问令牌（judge -> sandbox），空值表示不校验，生产环境必须注入
-  SANDBOX_API_TOKEN: ${SANDBOX_API_TOKEN:-}
-  # 容器默认 UTC 会让 LocalDateTime.now()/自动时间字段与比赛时间（东八区墙钟）错位 8 小时
-  TZ: Asia/Shanghai
+    name: ai-oj-monolith-redis-data
+  server-files:
+    name: ai-oj-monolith-server-files
+  sandbox-work:
+    name: ai-oj-monolith-sandbox-work
 
 services:
-  # ======================== 中间件层 ========================
-  # 说明：中间件端口只绑定宿主机 127.0.0.1，避免把数据库/缓存/控制台暴露到局域网；
-  # 容器间通信走 ai-oj-net，不受影响。需要远程访问时请自行改绑或用 SSH 隧道。
   mysql:
     image: mysql:8.0.40
-    container_name: ai-oj-mysql
+    container_name: ai-oj-monolith-mysql
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123456}
+      MYSQL_DATABASE: ai_oj_monolith
       TZ: Asia/Shanghai
     command:
       - --character-set-server=utf8mb4
@@ -51,418 +38,136 @@ services:
       - --default-time-zone=+08:00
       - --lower_case_table_names=1
     ports:
-      - "127.0.0.1:3306:3306"
+      - "127.0.0.1:${MONOLITH_MYSQL_PORT:-13306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
       - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
     networks:
-      - ai-oj-net
+      - app-net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
     restart: unless-stopped
 
   redis:
     image: redis:7.4-alpine
-    container_name: ai-oj-redis
-    # 强制密码：开发默认 redis123456，生产通过 REDIS_PASSWORD 覆盖（Nacos 配置同步读取该变量）
+    container_name: ai-oj-monolith-redis
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-redis123456}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis123456}
+      TZ: Asia/Shanghai
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${MONOLITH_REDIS_PORT:-16379}:6379"
     volumes:
       - redis-data:/data
     networks:
-      - ai-oj-net
+      - app-net
+    healthcheck:
+      test: ["CMD-SHELL", "test \"$$(redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping)\" = PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
 
-  nacos:
-    image: nacos/nacos-server:v2.4.3
-    container_name: ai-oj-nacos
-    environment:
-      MODE: standalone
-      # 开发环境使用内嵌 Derby 存储，免建库；生产切 MySQL 存储
-      # 开发环境关闭鉴权：Nacos 2.x 内嵌 Derby 不自动初始化 nacos/nacos 用户，开启鉴权会导致控制台无法登录
-      # 生产环境应切 MySQL 存储并开启鉴权
-      NACOS_AUTH_ENABLE: "false"
-      # Nacos 2.x 启动强制要求（即使关闭鉴权）：Base64 令牌 + 服务端身份标识
-      NACOS_AUTH_TOKEN: U2VjcmV0S2V5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTA=
-      NACOS_AUTH_IDENTITY_KEY: serverIdentity
-      NACOS_AUTH_IDENTITY_VALUE: security
-      JVM_XMS: 256m
-      JVM_XMX: 256m
-    ports:
-      - "127.0.0.1:8848:8848"
-      - "127.0.0.1:9848:9848"
-    volumes:
-      - nacos-data:/home/nacos/data
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  rocketmq-namesrv:
-    image: apache/rocketmq:5.3.2
-    container_name: ai-oj-rocketmq-namesrv
-    command: sh mqnamesrv
-    ports:
-      - "127.0.0.1:9876:9876"
-    volumes:
-      - rocketmq-data:/home/rocketmq/logs
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  rocketmq-broker:
-    image: apache/rocketmq:5.3.2
-    container_name: ai-oj-rocketmq-broker
-    command: sh mqbroker -n rocketmq-namesrv:9876 -c /home/rocketmq/conf/broker.conf
-    depends_on:
-      - rocketmq-namesrv
-    ports:
-      - "127.0.0.1:10909:10909"
-      - "127.0.0.1:10911:10911"
-      - "127.0.0.1:10912:10912"
-    volumes:
-      - rocketmq-data:/home/rocketmq/logs
-      - ./docker/rocketmq/broker.conf:/home/rocketmq/conf/broker.conf:ro
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  # RocketMQ 控制台（Dashboard）：查看 Topic / 消费组 / 消息轨迹等
-  # 访问 http://localhost:18080（避开已占用的 80/8088/8848 等端口）
-  rocketmq-dashboard:
-    image: apacherocketmq/rocketmq-dashboard:latest
-    container_name: ai-oj-rocketmq-dashboard
-    depends_on:
-      - rocketmq-namesrv
-    environment:
-      JAVA_OPTS: "-Drocketmq.namesrv.addr=rocketmq-namesrv:9876 -Xms256m -Xmx256m"
-    ports:
-      # 镜像内 Dashboard 默认监听 8082
-      - "127.0.0.1:18080:8082"
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  minio:
-    image: cgr.dev/chainguard/minio:latest
-    container_name: ai-oj-minio
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
-    ports:
-      - "127.0.0.1:9000:9000"
-      - "127.0.0.1:9001:9001"
-    volumes:
-      - minio-data:/data
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  minio-init:
-    image: cgr.dev/chainguard/minio:latest
-    container_name: ai-oj-minio-init
-    depends_on:
-      - minio
-    environment:
-      # 与 minio 服务使用同一组凭据创建业务桶
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
-    volumes:
-      - ./docker/minio/init-bucket.sh:/init-bucket.sh:ro
-    entrypoint: ["sh", "/init-bucket.sh"]
-    networks:
-      - ai-oj-net
-    restart: "no"
-
-  seata-server:
-    image: apache/seata-server:2.3.0
-    container_name: ai-oj-seata
-    depends_on:
-      - nacos
-    environment:
-      SEATA_PORT: "8091"
-    ports:
-      - "127.0.0.1:8091:8091"
-      - "127.0.0.1:7091:7091"
-    volumes:
-      - ./docker/seata/application.yml:/seata-server/resources/application.yml:ro
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  sentinel-dashboard:
-    image: bladex/sentinel-dashboard:1.8.8
-    container_name: ai-oj-sentinel
-    ports:
-      - "127.0.0.1:8858:8858"
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.21
-    container_name: ai-oj-es
-    environment:
-      discovery.type: single-node
-      # 仅本机绑定，开发环境不启用 xpack 安全认证；生产部署需开启并同步 filebeat/kibana 凭据
-      xpack.security.enabled: "false"
-      ES_JAVA_OPTS: -Xms256m -Xmx256m
-    ports:
-      - "127.0.0.1:9200:9200"
-    volumes:
-      - es-data:/usr/share/elasticsearch/data
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  # ======================== 统一日志（ELK） ========================
-  # 采集全部容器 stdout/stderr -> Elasticsearch（ai-oj-logs-* 按天索引），Kibana 查询
-  filebeat:
-    image: docker.elastic.co/beats/filebeat:8.19.21
-    container_name: ai-oj-filebeat
-    # 读取 docker.sock 与容器日志目录需要 root
-    user: root
-    command: ["filebeat", "-e", "--strict.perms=false"]
-    depends_on:
-      - elasticsearch
-    volumes:
-      - ./docker/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      # 记录采集位点，重启后从断点继续
-      - filebeat-data:/usr/share/filebeat/data
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  kibana:
-    image: docker.elastic.co/kibana/kibana:8.19.21
-    container_name: ai-oj-kibana
-    depends_on:
-      - elasticsearch
-    environment:
-      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
-      # ES 已关闭安全认证，Kibana 同步关闭
-      XPACK_SECURITY_ENABLED: "false"
-      I18N_LOCALE: zh-CN
-      # 限制 Node 堆，避免占满 Docker Desktop 内存
-      NODE_OPTIONS: "--max-old-space-size=768"
-    ports:
-      - "127.0.0.1:5601:5601"
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  # ======================== 评测沙箱（Rust） ========================
-  # Docker socket 代理：沙箱不再直接挂载 /var/run/docker.sock（等价宿主 root），
-  # 只允许容器相关接口的读写，镜像/卷/网络/exec 等危险接口全部拒绝
-  docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy:latest
-    container_name: ai-oj-docker-proxy
-    environment:
-      CONTAINERS: "1"
-      # 允许 POST（创建/启动/强杀容器），DELETE 也在该开关下放行
-      POST: "1"
-      IMAGES: "0"
-      VOLUMES: "0"
-      NETWORKS: "0"
-      EXEC: "0"
-      INFO: "0"
-      SYSTEM: "0"
-      LOG_LEVEL: "warning"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks:
-      - ai-oj-sandbox-net
-    restart: unless-stopped
-
-  ai-oj-sandbox:
-    build: ./ai-oj-sandbox
-    container_name: ai-oj-sandbox
-    depends_on:
-      - docker-socket-proxy
+  sandbox:
+    build:
+      context: ./ai-oj-sandbox
+    container_name: ai-oj-monolith-sandbox
+    init: true
+    # isolate 需要 namespace、mount 与 cgroup v2 管理权限。
+    # 权限较大，因此同时采用私有 cgroup namespace、独立 internal 网络且不发布宿主端口；
+    # 容器内无 Docker socket。若需进一步降权，应在专用评测节点上按 isolate 文档做 cgroup 委托。
+    privileged: true
     environment:
       SANDBOX_LISTEN: 0.0.0.0:8000
-      # 弹性判题槽位：core 常驻并发、max 峰值并发，空闲按 shrink 间隔回收到 core
-      # 注意：调整 max 后需同步修改 judge_sandbox.max_parallel，否则最小负载策略的负载率会失真
+      SANDBOX_BACKEND: isolate
+      SANDBOX_ISOLATE_USE_CGROUP: "true"
+      SANDBOX_WORK_DIR: /work
       SANDBOX_CORE_PARALLEL: ${SANDBOX_CORE_PARALLEL:-2}
+      # 修改峰值并发时，需同步调整 judge_sandbox.max_parallel。
       SANDBOX_MAX_PARALLEL: ${SANDBOX_MAX_PARALLEL:-4}
       SANDBOX_QUEUE_TIMEOUT_SECS: ${SANDBOX_QUEUE_TIMEOUT_SECS:-60}
       SANDBOX_SHRINK_INTERVAL_SECS: ${SANDBOX_SHRINK_INTERVAL_SECS:-30}
-      SANDBOX_WORK_DIR: /work
-      SANDBOX_WORK_VOLUME: ai-oj_ai-oj-work
-      SANDBOX_DOCKER_HOST: tcp://docker-socket-proxy:2375
-      # 与判题服务共享的访问令牌（生产环境务必通过宿主机 .env 注入非空值）
-      SANDBOX_API_TOKEN: ${SANDBOX_API_TOKEN:-}
-    # 不发布端口：仅 ai-oj-net 内的 judge 可通过容器名 ai-oj-sandbox:8000 访问
+      SANDBOX_API_TOKEN: ${SANDBOX_API_TOKEN:-monolith-sandbox-token-change-me}
+      RUST_LOG: ${SANDBOX_LOG_LEVEL:-info}
+      TZ: Asia/Shanghai
+    expose:
+      - "8000"
     volumes:
-      - ai-oj-work:/work
+      - sandbox-work:/work
     networks:
-      - ai-oj-net
-      - ai-oj-sandbox-net
+      - sandbox-net
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
     restart: unless-stopped
 
-  # ======================== 微服务层 ========================
-  ai-oj-gateway:
+  server:
     build:
       context: .
-      dockerfile: docker/runtime.Dockerfile
-      args:
-        MODULE: ai-oj-gateway
-    container_name: ai-oj-gateway
+      dockerfile: docker/service.Dockerfile
+    container_name: ai-oj-monolith-server
     depends_on:
-      - nacos
-    environment: *app-env
-    ports:
-      # 宿主端口避让 Nacos 3.x 控制台 8080；容器内仍为 8080，前端经网关容器名访问不受影响
-      - "8088:8080"
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  ai-oj-auth:
-    build:
-      context: .
-      dockerfile: docker/runtime.Dockerfile
-      args:
-        MODULE: ai-oj-auth
-    container_name: ai-oj-auth
-    depends_on:
-      - nacos
-      - mysql
-      - redis
-    environment: *app-env
-    ports:
-      # 宿主 9001 已被 MinIO 控制台占用，映射到 19001；服务间通信仍走容器名 auth:9001
-      - "127.0.0.1:19001:9001"
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  ai-oj-problem:
-    build:
-      context: .
-      dockerfile: docker/runtime.Dockerfile
-      args:
-        MODULE: ai-oj-problem
-    container_name: ai-oj-problem
-    depends_on:
-      - nacos
-      - mysql
-      - redis
-    environment: *app-env
-    ports:
-      # 业务服务端口仅供本机调试，外部流量统一走网关 8088
-      - "127.0.0.1:9002:9002"
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  ai-oj-judge:
-    build:
-      context: .
-      dockerfile: docker/runtime.Dockerfile
-      args:
-        MODULE: ai-oj-judge
-    container_name: ai-oj-judge
-    depends_on:
-      - nacos
-      - mysql
-      - redis
-      - rocketmq-broker
-      - ai-oj-sandbox
-    environment: *app-env
-    ports:
-      - "127.0.0.1:9003:9003"
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  ai-oj-contest:
-    build:
-      context: .
-      dockerfile: docker/runtime.Dockerfile
-      args:
-        MODULE: ai-oj-contest
-    container_name: ai-oj-contest
-    depends_on:
-      - nacos
-      - mysql
-      - redis
-      - seata-server
-    environment: *app-env
-    ports:
-      - "127.0.0.1:9004:9004"
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  ai-oj-file:
-    build:
-      context: .
-      dockerfile: docker/runtime.Dockerfile
-      args:
-        MODULE: ai-oj-file
-    container_name: ai-oj-file
-    depends_on:
-      - nacos
-      - mysql
-      - redis
-      - minio
-    environment: *app-env
-    ports:
-      - "127.0.0.1:9005:9005"
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  ai-oj-ai:
-    build:
-      context: .
-      dockerfile: docker/runtime.Dockerfile
-      args:
-        MODULE: ai-oj-ai
-    container_name: ai-oj-ai
-    depends_on:
-      - nacos
-      - mysql
-      - redis
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      sandbox:
+        condition: service_healthy
     environment:
-      <<: *app-env
-      # DashScope 密钥由宿主机 .env 注入（不入库、不提交仓库），Nacos 中仅引用 ${DASHSCOPE_API_KEY}
-      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
+      SERVER_PORT: "8080"
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_DATABASE: ai_oj_monolith
+      MYSQL_USERNAME: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123456}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis123456}
+      JWT_SECRET: ${JWT_SECRET:-YWktb2otc2VjcmV0LWtleS0yMDI2LXd1emh1ZGV4aWFvcGFjYWk=}
+      FILE_DOWNLOAD_SECRET: ${FILE_DOWNLOAD_SECRET:-}
+      FILE_STORAGE_ROOT: /app/data/files
+      SANDBOX_API_TOKEN: ${SANDBOX_API_TOKEN:-monolith-sandbox-token-change-me}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      DASHSCOPE_BASE_URL: ${DASHSCOPE_BASE_URL:-https://dashscope.aliyuncs.com}
+      DASHSCOPE_MODEL: ${DASHSCOPE_MODEL:-qwen-plus}
+      DASHSCOPE_GENERATE_MODEL: ${DASHSCOPE_GENERATE_MODEL:-qwen-plus-latest}
+      JAVA_OPTS: ${SERVER_JAVA_OPTS:--Xms256m -Xmx768m}
+      TZ: Asia/Shanghai
     ports:
-      - "127.0.0.1:9006:9006"
+      - "127.0.0.1:${MONOLITH_SERVER_PORT:-28080}:8080"
+    volumes:
+      - server-files:/app/data/files
     networks:
-      - ai-oj-net
+      - app-net
+      - sandbox-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://127.0.0.1:8080/api/problem/tags"]
+      interval: 10s
+      timeout: 6s
+      retries: 24
+      start_period: 60s
     restart: unless-stopped
 
-  ai-oj-log:
-    build:
-      context: .
-      dockerfile: docker/runtime.Dockerfile
-      args:
-        MODULE: ai-oj-log
-    container_name: ai-oj-log
-    depends_on:
-      - nacos
-      - mysql
-      - redis
-      - rocketmq-broker
-    environment: *app-env
-    ports:
-      - "127.0.0.1:9007:9007"
-    networks:
-      - ai-oj-net
-    restart: unless-stopped
-
-  # ======================== 前端 ========================
-  ai-oj-frontend:
+  frontend:
     build: ./ai-oj-frontend
-    container_name: ai-oj-frontend
+    container_name: ai-oj-monolith-frontend
     depends_on:
-      - ai-oj-gateway
+      server:
+        condition: service_healthy
     ports:
-      - "80:80"
+      - "127.0.0.1:${MONOLITH_FRONTEND_PORT:-18000}:80"
     networks:
-      - ai-oj-net
+      - app-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
     restart: unless-stopped

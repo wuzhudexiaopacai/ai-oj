@@ -3,7 +3,7 @@ import { ElMessage } from 'element-plus'
 
 /**
  * 统一 axios 实例：
- * - baseURL '/api'，经 vite proxy / nginx 转发至网关 ai-oj-gateway:8080
+ * - baseURL '/api'，经 vite proxy / nginx 转发至单体 ai-oj-server:8080
  * - 请求头自动携带 Authorization: Bearer <token>
  * - 响应统一解包 Result{code,message,data}，业务失败抛错并提示
  *

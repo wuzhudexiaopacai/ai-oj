@@ -2,8 +2,8 @@
 -- AI-OJ 认证中心库（RBAC 权限模型）
 -- @author wuzhudexiaopacai
 -- =============================================================
-CREATE DATABASE IF NOT EXISTS ai_oj_auth DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE ai_oj_auth;
+CREATE DATABASE IF NOT EXISTS ai_oj_monolith DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE ai_oj_monolith;
 
 SET NAMES utf8mb4;
 

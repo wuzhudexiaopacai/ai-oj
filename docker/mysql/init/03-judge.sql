@@ -1,9 +1,8 @@
 -- =============================================================
--- AI-OJ 判题库（提交记录 / 沙箱注册 / 死信归档 / Quartz 集群 / Seata undo_log）
+-- AI-OJ 单体判题表（提交记录 / 沙箱注册 / 死信归档 / Quartz 集群）
 -- @author wuzhudexiaopacai
 -- =============================================================
-CREATE DATABASE IF NOT EXISTS ai_oj_judge DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE ai_oj_judge;
+USE ai_oj_monolith;
 
 SET NAMES utf8mb4;
 
@@ -85,7 +84,7 @@ CREATE TABLE judge_sandbox (
 ) ENGINE = InnoDB COMMENT '评测沙箱注册表';
 
 INSERT INTO judge_sandbox (id, sandbox_key, base_url, max_parallel, status) VALUES
-(1, 'sandbox-local-1', 'http://ai-oj-sandbox:8000', 4, 1);
+(1, 'sandbox-local-1', 'http://sandbox:8000', 4, 1);
 
 -- -----------------------------
 -- 判题结果本地消息表（Outbox）：终态结果先落库再投递，失败由补偿任务按退避重投
@@ -109,7 +108,7 @@ CREATE TABLE judge_outbox (
 ) ENGINE = InnoDB COMMENT '判题结果本地消息表';
 
 -- -----------------------------
--- 比赛成绩记录（归属判题库：判题结果消费更新；报名时由比赛服务经 Seata 全局事务初始化）
+-- 比赛成绩记录（判题结果本地事件更新；报名时由单体本地事务初始化）
 -- -----------------------------
 DROP TABLE IF EXISTS contest_record;
 CREATE TABLE contest_record (
@@ -138,7 +137,7 @@ CREATE TABLE biz_dead_letter (
     id             BIGINT       NOT NULL,
     topic          VARCHAR(128) NOT NULL COMMENT '原 Topic',
     consumer_group VARCHAR(128) NOT NULL COMMENT '原消费组',
-    msg_id         VARCHAR(64)  NOT NULL COMMENT 'RocketMQ 消息ID',
+    msg_id         VARCHAR(64)  NOT NULL COMMENT '本地死信归档唯一标识',
     msg_body       MEDIUMTEXT   NOT NULL COMMENT '消息体',
     retry_times    INT          NOT NULL DEFAULT 0 COMMENT '已重试次数',
     status         TINYINT      NOT NULL DEFAULT 0 COMMENT '0待处理 1已重放 2已忽略',
@@ -152,23 +151,6 @@ CREATE TABLE biz_dead_letter (
     UNIQUE KEY uk_msg_id (msg_id),
     KEY idx_status (status)
 ) ENGINE = InnoDB COMMENT '业务死信归档表';
-
--- -----------------------------
--- Seata AT 模式 undo_log
--- -----------------------------
-DROP TABLE IF EXISTS undo_log;
-CREATE TABLE undo_log (
-    id            BIGINT       NOT NULL AUTO_INCREMENT,
-    branch_id     BIGINT       NOT NULL,
-    xid           VARCHAR(128) NOT NULL,
-    context       VARCHAR(128) NOT NULL,
-    rollback_info LONGBLOB     NOT NULL,
-    log_status    INT          NOT NULL,
-    log_created   DATETIME     NOT NULL,
-    log_modified  DATETIME     NOT NULL,
-    PRIMARY KEY (id),
-    UNIQUE KEY ux_undo_log (xid, branch_id)
-) ENGINE = InnoDB COMMENT 'Seata AT undo_log';
 
 -- =============================================================
 -- Quartz 集群模式持久化表（QRTZ_*）

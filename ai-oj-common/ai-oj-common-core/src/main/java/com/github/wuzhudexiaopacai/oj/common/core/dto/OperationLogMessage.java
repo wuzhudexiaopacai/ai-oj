@@ -6,7 +6,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 
 /**
- * 操作日志消息体（业务服务 → RocketMQ → 日志服务）
+ * 操作日志事件（业务模块异步落库）
  *
  * @author wuzhudexiaopacai
  * @since 1.0

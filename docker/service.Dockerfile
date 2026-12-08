@@ -1,44 +1,43 @@
-# syntax=docker/dockerfile:1
-# 通用微服务构建镜像（多阶段：Maven 构建 + JRE 运行）
-# 构建参数 MODULE 指定要构建的模块名，如 ai-oj-gateway
-# alpine 变体镜像更小，拉取更快
+# AI-OJ 单体服务完整构建镜像：Maven 编译 + JRE 运行，无需宿主机预先生成 jar。
 FROM maven:3.9-eclipse-temurin-21-alpine AS build
-ARG MODULE
 WORKDIR /build
 
-# 使用阿里云 Maven 镜像加速依赖下载
 COPY docker/maven/settings.xml /root/.m2/settings.xml
 
-# 先拷贝全部模块的 pom.xml，使父 POM 的 <modules> 能解析（只拷目标模块会导致 reactor 报错）
-COPY pom.xml .
+# 先复制 reactor 所需的全部 POM，再复制源码以利用 Docker 层缓存。
+COPY pom.xml ./
 COPY ai-oj-common/pom.xml ai-oj-common/pom.xml
 COPY ai-oj-common/ai-oj-common-core/pom.xml ai-oj-common/ai-oj-common-core/pom.xml
 COPY ai-oj-common/ai-oj-common-web/pom.xml ai-oj-common/ai-oj-common-web/pom.xml
 COPY ai-oj-api/pom.xml ai-oj-api/pom.xml
-COPY ai-oj-gateway/pom.xml ai-oj-gateway/pom.xml
-COPY ai-oj-auth/pom.xml ai-oj-auth/pom.xml
-COPY ai-oj-problem/pom.xml ai-oj-problem/pom.xml
-COPY ai-oj-judge/pom.xml ai-oj-judge/pom.xml
-COPY ai-oj-contest/pom.xml ai-oj-contest/pom.xml
-COPY ai-oj-file/pom.xml ai-oj-file/pom.xml
-COPY ai-oj-ai/pom.xml ai-oj-ai/pom.xml
+COPY ai-oj-server/pom.xml ai-oj-server/pom.xml
 
-# 再拷贝构建所需的源码（common + api + 目标模块）
 COPY ai-oj-common/ ./ai-oj-common/
 COPY ai-oj-api/ ./ai-oj-api/
-COPY ${MODULE}/ ./${MODULE}/
+COPY ai-oj-server/ ./ai-oj-server/
 
-# --mount cache 让 10 个模块、跨多次构建共享同一个本地仓库（第一个模块下载，其余命中）；
-# -Dmaven.artifact.threads=16 构件并行下载；源码变化时本层只重新编译
 RUN --mount=type=cache,target=/root/.m2/repository,sharing=shared \
-    mvn -q -B -Dmaven.artifact.threads=16 -pl ${MODULE} -am package -DskipTests
+    mvn -q -B -Dmaven.artifact.threads=16 -pl ai-oj-server -am package -DskipTests
 
 FROM eclipse-temurin:21-jre
-ARG MODULE
+RUN set -eux; \
+    if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
+      sed -i -e 's|https\?://archive.ubuntu.com/ubuntu|https://mirrors.aliyun.com/ubuntu|g' \
+             -e 's|https\?://security.ubuntu.com/ubuntu|https://mirrors.aliyun.com/ubuntu|g' \
+             /etc/apt/sources.list.d/ubuntu.sources; \
+    fi; \
+    if [ -f /etc/apt/sources.list ]; then \
+      sed -i -e 's|https\?://archive.ubuntu.com/ubuntu|https://mirrors.aliyun.com/ubuntu|g' \
+             -e 's|https\?://security.ubuntu.com/ubuntu|https://mirrors.aliyun.com/ubuntu|g' \
+             /etc/apt/sources.list; \
+    fi
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/data/files
 WORKDIR /app
-COPY --from=build /build/${MODULE}/target/*.jar app.jar
-# 默认容器内 Nacos 地址，可被 compose environment 覆盖
-ENV NACOS_ADDR=nacos:8848
-ENV JAVA_OPTS="-Xms256m -Xmx512m"
+COPY --from=build /build/ai-oj-server/target/ai-oj-server.jar app.jar
+ENV JAVA_OPTS="-Xms256m -Xmx768m"
+ENV FILE_STORAGE_ROOT=/app/data/files
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]

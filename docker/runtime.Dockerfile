@@ -1,11 +1,23 @@
-# 运行时镜像：jar 由宿主机本地 mvn package 产出（本地 ~/.m2 缓存热，秒级完成）
-# 构建参数 MODULE 指定模块名，如 ai-oj-gateway
+# 单体运行时镜像：使用宿主机 mvn -pl ai-oj-server -am package 生成的 jar。
 FROM eclipse-temurin:21-jre
-ARG MODULE
+RUN set -eux; \
+    if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
+      sed -i -e 's|https\?://archive.ubuntu.com/ubuntu|https://mirrors.aliyun.com/ubuntu|g' \
+             -e 's|https\?://security.ubuntu.com/ubuntu|https://mirrors.aliyun.com/ubuntu|g' \
+             /etc/apt/sources.list.d/ubuntu.sources; \
+    fi; \
+    if [ -f /etc/apt/sources.list ]; then \
+      sed -i -e 's|https\?://archive.ubuntu.com/ubuntu|https://mirrors.aliyun.com/ubuntu|g' \
+             -e 's|https\?://security.ubuntu.com/ubuntu|https://mirrors.aliyun.com/ubuntu|g' \
+             /etc/apt/sources.list; \
+    fi
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/data/files
 WORKDIR /app
-COPY ${MODULE}/target/*.jar app.jar
-# 默认容器内 Nacos 地址，可被 compose environment 覆盖
-ENV NACOS_ADDR=nacos:8848
-ENV JAVA_OPTS="-Xms256m -Xmx512m"
+COPY ai-oj-server/target/ai-oj-server.jar app.jar
+ENV JAVA_OPTS="-Xms256m -Xmx768m"
+ENV FILE_STORAGE_ROOT=/app/data/files
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]

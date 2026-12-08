@@ -9,19 +9,12 @@
     <version>1.0.0</version>
     <packaging>pom</packaging>
     <name>ai-oj</name>
-    <description>AI-OJ 新一代智能在线评测系统（JDK21 + Spring Cloud Alibaba 微服务 + AI 能力）</description>
+    <description>AI-OJ 单体智能在线评测系统（JDK21 + Spring Boot + MySQL/Redis + AI 能力）</description>
 
     <modules>
         <module>ai-oj-common</module>
         <module>ai-oj-api</module>
-        <module>ai-oj-gateway</module>
-        <module>ai-oj-auth</module>
-        <module>ai-oj-problem</module>
-        <module>ai-oj-judge</module>
-        <module>ai-oj-contest</module>
-        <module>ai-oj-file</module>
-        <module>ai-oj-ai</module>
-        <module>ai-oj-log</module>
+        <module>ai-oj-server</module>
     </modules>
 
     <properties>
@@ -31,10 +24,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-        <!-- 框架版本：Spring Boot 3.3.x + Spring Cloud 2023.0.x + SCA 2023.0.3.x 官方兼容组合 -->
+        <!-- 框架版本 -->
         <spring-boot.version>3.3.13</spring-boot.version>
-        <spring-cloud.version>2023.0.5</spring-cloud.version>
-        <spring-cloud-alibaba.version>2023.0.3.3</spring-cloud-alibaba.version>
         <spring-ai.version>1.0.0</spring-ai.version>
         <!-- Spring AI Alibaba 1.0.x 线：与 Spring AI 1.0.0 / Spring Boot 3.4.x 兼容，
              在 Boot 3.3.x 上可正常运行；1.1.x 需 Boot 3.5.x，故此处锁定 1.0.0.4 -->
@@ -43,9 +34,6 @@
         <!-- 组件版本 -->
         <mybatis-plus.version>3.5.7</mybatis-plus.version>
         <redisson.version>3.39.0</redisson.version>
-        <rocketmq.version>2.3.3</rocketmq.version>
-        <seata.version>2.3.0</seata.version>
-        <minio.version>8.5.17</minio.version>
         <jjwt.version>0.12.6</jjwt.version>
         <hutool.version>5.8.32</hutool.version>
         <knife4j.version>4.5.0</knife4j.version>
@@ -64,20 +52,6 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-dependencies</artifactId>
                 <version>${spring-boot.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>org.springframework.cloud</groupId>
-                <artifactId>spring-cloud-dependencies</artifactId>
-                <version>${spring-cloud.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>com.alibaba.cloud</groupId>
-                <artifactId>spring-cloud-alibaba-dependencies</artifactId>
-                <version>${spring-cloud-alibaba.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -106,24 +80,6 @@
                 <groupId>org.redisson</groupId>
                 <artifactId>redisson</artifactId>
                 <version>${redisson.version}</version>
-            </dependency>
-            <!-- RocketMQ -->
-            <dependency>
-                <groupId>org.apache.rocketmq</groupId>
-                <artifactId>rocketmq-spring-boot-starter</artifactId>
-                <version>${rocketmq.version}</version>
-            </dependency>
-            <!-- Seata 分布式事务（2.3.0 起 groupId 迁移为 org.apache.seata） -->
-            <dependency>
-                <groupId>org.apache.seata</groupId>
-                <artifactId>seata-spring-boot-starter</artifactId>
-                <version>${seata.version}</version>
-            </dependency>
-            <!-- MinIO -->
-            <dependency>
-                <groupId>io.minio</groupId>
-                <artifactId>minio</artifactId>
-                <version>${minio.version}</version>
             </dependency>
             <!-- JWT -->
             <dependency>

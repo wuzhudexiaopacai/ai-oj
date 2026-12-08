@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * JWT 工具（HS256，密钥通过 Nacos 配置注入）
+ * JWT 工具（HS256，密钥通过 环境变量 配置注入）
  *
  * @author wuzhudexiaopacai
  * @since 1.0
@@ -35,7 +35,7 @@ public class JwtUtils {
     }
 
     /**
-     * 生成 HS256 可用的 Base64 密钥（运维生成后配置到 Nacos）
+     * 生成 HS256 可用的 Base64 密钥（运维生成后配置到 环境变量）
      *
      * @return Base64 密钥
      */

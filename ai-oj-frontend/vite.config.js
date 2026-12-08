@@ -14,22 +14,21 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     proxy: {
-      // 本地开发代理到网关
+      // 本地开发代理到单体服务
       '/api': {
-        target: 'http://localhost:8088',
+        target: 'http://localhost:8080',
         changeOrigin: true
       },
       // WebSocket（判题进度 / 比赛时间实时推送）
       '/ws': {
-        target: 'ws://localhost:8088',
+        target: 'ws://localhost:8080',
         ws: true,
         changeOrigin: true
       },
-      // 公开静态资源（头像）：开发期直连 MinIO 公共桶
+      // 单体服务仅公开头像目录
       '/files': {
-        target: 'http://localhost:9000/ai-oj-public',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/files/, '')
+        target: 'http://localhost:8080',
+        changeOrigin: true
       }
     }
   },

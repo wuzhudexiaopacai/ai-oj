@@ -1,0 +1,5 @@
+# Windows 检出后仍需保证 Linux 容器脚本与 isolate 配置可直接执行。
+*.sh text eol=lf
+*.conf text eol=lf
+Dockerfile text eol=lf
+*.Dockerfile text eol=lf

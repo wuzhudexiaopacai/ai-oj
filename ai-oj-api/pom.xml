@@ -11,7 +11,7 @@
 
     <artifactId>ai-oj-api</artifactId>
     <name>ai-oj-api</name>
-    <description>服务间 Feign 契约与共享 DTO（供各服务依赖调用，契约统一收口，避免循环依赖）</description>
+    <description>服务间本地契约与共享 DTO（monolith：单体内接口直调，契约统一收口）</description>
 
     <dependencies>
         <dependency>
@@ -19,14 +19,16 @@
             <artifactId>ai-oj-common-core</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-openfeign</artifactId>
-        </dependency>
-        <!-- OpenAPI 注解：内部 Feign 契约 DTO 的字段说明 -->
+        <!-- OpenAPI 注解：内部契约 DTO 的字段说明 -->
         <dependency>
             <groupId>io.swagger.core.v3</groupId>
             <artifactId>swagger-annotations-jakarta</artifactId>
+        </dependency>
+        <!-- Spring MVC 注解：本地契约接口沿用 @GetMapping/@RequestParam 等签名标注 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <optional>true</optional>
         </dependency>
     </dependencies>
 </project>

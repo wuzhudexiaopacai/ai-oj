@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.wuzhudexiaopacai.oj.common.core.constant.CommonConstants;
-import com.github.wuzhudexiaopacai.oj.common.core.constant.MqConstants;
 import com.github.wuzhudexiaopacai.oj.common.core.dto.LoginUser;
 import com.github.wuzhudexiaopacai.oj.common.core.dto.OperationLogMessage;
 import com.github.wuzhudexiaopacai.oj.common.core.enums.OpType;
@@ -15,15 +14,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.rocketmq.client.producer.SendCallback;
-import org.apache.rocketmq.client.producer.SendResult;
-import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.slf4j.MDC;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -41,8 +37,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 操作日志切面：采集入参、出参、耗时、操作人、IP，异步投递到 RocketMQ，
- * 由 ai-oj-log 服务统一消费落库。日志链路异常不影响业务主流程。
+ * 操作日志切面：采集入参、出参、耗时、操作人、IP，发布进程内事件，
+ * 由 log 模块统一消费落库。日志链路异常不影响业务主流程。
  *
  * @author wuzhudexiaopacai
  * @since 1.0
@@ -59,7 +55,7 @@ public class OperationLogAspect {
     private static final List<String> SENSITIVE_KEYS = List.of(
             "password", "passwd", "pwd", "token", "secret", "accesskey", "authorization", "credential", "sign");
 
-    private final ObjectProvider<RocketMQTemplate> rocketMQTemplateProvider;
+    private final ApplicationEventPublisher eventPublisher;
 
     private final ObjectMapper objectMapper;
 
@@ -125,26 +121,11 @@ public class OperationLogAspect {
             message.setUsername(StrUtil.blankToDefault(user.getUsername(), ""));
         }
 
-        RocketMQTemplate template = rocketMQTemplateProvider.getIfAvailable();
-        if (template == null) {
-            log.debug("未引入 RocketMQ，跳过操作日志投递：{}#{}", annotation.module(), annotation.operation());
-            return;
-        }
         try {
-            String payload = objectMapper.writeValueAsString(message);
-            template.asyncSend(MqConstants.OPERATION_LOG_TOPIC, payload, new SendCallback() {
-                @Override
-                public void onSuccess(SendResult sendResult) {
-                    log.debug("操作日志投递成功，msgId={}", sendResult.getMsgId());
-                }
-
-                @Override
-                public void onException(Throwable throwable) {
-                    log.warn("操作日志投递失败：{}", throwable.getMessage());
-                }
-            });
+            // monolith：进程内事件，OperationLogConsumer 异步落库
+            eventPublisher.publishEvent(message);
         } catch (Exception e) {
-            log.warn("操作日志序列化失败：{}", e.getMessage());
+            log.warn("操作日志投递失败：{}", e.getMessage());
         }
     }
 

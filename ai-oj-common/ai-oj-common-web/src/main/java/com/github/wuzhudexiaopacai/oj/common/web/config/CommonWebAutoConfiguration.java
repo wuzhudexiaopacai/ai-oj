@@ -3,7 +3,6 @@ package com.github.wuzhudexiaopacai.oj.common.web.config;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.github.wuzhudexiaopacai.oj.common.web.aspect.IdempotentAspect;
 import com.github.wuzhudexiaopacai.oj.common.web.aspect.OperationLogAspect;
-import com.github.wuzhudexiaopacai.oj.common.web.feign.FeignRelayConfig;
 import com.github.wuzhudexiaopacai.oj.common.web.handler.GlobalExceptionHandler;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
@@ -20,8 +19,8 @@ import java.math.BigInteger;
  */
 @AutoConfiguration
 @Import({MybatisPlusConfig.class, RedisConfig.class, RedissonConfig.class, JwtConfig.class,
-        DefaultSecurityConfig.class, SentinelWebConfig.class, IdempotentAspect.class,
-        OperationLogAspect.class, GlobalExceptionHandler.class, FeignRelayConfig.class})
+        DefaultSecurityConfig.class, IdempotentAspect.class,
+        OperationLogAspect.class, GlobalExceptionHandler.class})
 public class CommonWebAutoConfiguration {
 
     /**
