@@ -1,0 +1,8 @@
+# AI-OJ 单体版命名空间。
+# 独立于旧微服务版（k8s/ 下的 ai-oj），可与它并存而不共享任何资源。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-oj-monolith
+  labels:
+    app.kubernetes.io/part-of: ai-oj-monolith

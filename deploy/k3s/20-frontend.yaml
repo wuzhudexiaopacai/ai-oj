@@ -1,0 +1,71 @@
+# 前端：Nginx 静态资源 + /api/、/ws/、/files/ 反向代理。
+# 入口脚本通过 POD_NAMESPACE 把 upstream 解析为 ai-oj-server.<ns>.svc.cluster.local。
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-oj-frontend
+  namespace: ai-oj-monolith
+  labels:
+    app: ai-oj-frontend
+spec:
+  type: NodePort
+  selector:
+    app: ai-oj-frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      nodePort: 30080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-oj-frontend
+  namespace: ai-oj-monolith
+  labels:
+    app: ai-oj-frontend
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app: ai-oj-frontend
+  template:
+    metadata:
+      labels:
+        app: ai-oj-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: ai-oj-monolith-frontend:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: TZ
+              value: Asia/Shanghai
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi

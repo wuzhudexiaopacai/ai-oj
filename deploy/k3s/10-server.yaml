@@ -1,0 +1,134 @@
+# 单体服务端 ai-oj-server：REST + WebSocket + 判题调度 + Quartz + Outbox。
+# Service 名称固定为 ai-oj-server，前端 Nginx 的 upstream 依赖该 FQDN。
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-oj-server
+  namespace: ai-oj-monolith
+  labels:
+    app: ai-oj-server
+spec:
+  selector:
+    app: ai-oj-server
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-oj-server
+  namespace: ai-oj-monolith
+  labels:
+    app: ai-oj-server
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: ai-oj-server
+  template:
+    metadata:
+      labels:
+        app: ai-oj-server
+    spec:
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: server
+          image: ai-oj-monolith-server:latest
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: SERVER_PORT
+              value: "8080"
+            - name: MYSQL_HOST
+              value: mysql
+            - name: MYSQL_PORT
+              value: "3306"
+            - name: MYSQL_DATABASE
+              value: ai_oj_monolith
+            - name: MYSQL_USERNAME
+              value: root
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-secret
+                  key: root-password
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-secret
+                  key: password
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: jwt-secret
+            - name: FILE_DOWNLOAD_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: file-download-secret
+            - name: FILE_STORAGE_ROOT
+              value: /app/data/files
+            - name: SANDBOX_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: sandbox-secret
+                  key: api-token
+            - name: DASHSCOPE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ai-secret
+                  key: dashscope-api-key
+            - name: DASHSCOPE_BASE_URL
+              value: https://dashscope.aliyuncs.com
+            - name: DASHSCOPE_MODEL
+              value: qwen-plus
+            - name: DASHSCOPE_GENERATE_MODEL
+              value: qwen-plus-latest
+            - name: JAVA_OPTS
+              value: -Xms256m -Xmx1024m -XX:MaxMetaspaceSize=256m
+            - name: TZ
+              value: Asia/Shanghai
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /api/problem/tags
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /api/problem/tags
+              port: 8080
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 300m
+              memory: 768Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: files
+              mountPath: /app/data
+      volumes:
+        - name: files
+          persistentVolumeClaim:
+            claimName: server-files

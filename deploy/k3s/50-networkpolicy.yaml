@@ -1,0 +1,21 @@
+# 沙箱只允许服务端访问 8000 端口，避免其他工作负载直连评测接口。
+# k3s 内置 NetworkPolicy 控制器；节点对 Pod 的探针流量不受此策略限制。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sandbox-ingress
+  namespace: ai-oj-monolith
+spec:
+  podSelector:
+    matchLabels:
+      app: ai-oj-sandbox
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: ai-oj-server
+      ports:
+        - protocol: TCP
+          port: 8000
