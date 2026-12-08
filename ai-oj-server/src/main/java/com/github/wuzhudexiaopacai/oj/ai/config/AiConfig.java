@@ -21,9 +21,8 @@ import java.time.Duration;
 /**
  * AI 服务配置入口（Spring AI Alibaba / DashScope 模型装配 + 全局兜底系统提示词）。
  *
- * <p>模型 Bean 标注 {@code @RefreshScope}：Nacos 中 {@code spring.ai.dashscope.*} 变更后，
- * Spring Cloud 会重新绑定 {@link AiModelProperties} 并销毁重建该 Bean，
- * 从而做到密钥、端点、模型名热更新，无需重启服务。</p>
+ * <p>模型参数来自 {@code application.yml} 的 {@code spring.ai.dashscope.*}，
+ * 修改后需重启服务生效。</p>
  *
  * @author wuzhudexiaopacai
  * @since 1.0
@@ -81,7 +80,7 @@ public class AiConfig {
     }
 
     /**
-     * 聊天客户端（注入的是 RefreshScope 代理，模型重建后自动指向新实例）
+     * 聊天客户端（复用已装配的模型实例）
      *
      * @param chatModel 聊天模型
      * @return 配置完成的聊天客户端

@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Quartz 配置（JDBC 集群存储已在 nacos 配置，此处仅注册 JobDetail + Trigger）
+ * Quartz 配置（JDBC 集群存储已在 application.yml 配置，此处仅注册 JobDetail + Trigger）
  *
  * @author wuzhudexiaopacai
  * @since 1.0

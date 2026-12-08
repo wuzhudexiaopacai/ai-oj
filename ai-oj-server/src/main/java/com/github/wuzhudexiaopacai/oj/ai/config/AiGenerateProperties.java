@@ -4,7 +4,7 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * AI 出题场景专用模型参数（对应 Nacos ai-oj-ai.yaml 中 ai-oj.generate 段）。
+ * AI 出题场景专用模型参数（对应 application.yml 中 ai-oj.generate 段）。
  *
  * <p>出题需一次性输出「题面 + 多组用例 + 完整参考代码 + 题解」的大 JSON，输出量远大于
  * 普通对话。若沿用全局 {@code spring.ai.dashscope.chat.options.max-tokens}（2048），

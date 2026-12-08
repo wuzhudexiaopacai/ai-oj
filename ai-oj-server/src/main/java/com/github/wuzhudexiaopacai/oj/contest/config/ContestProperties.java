@@ -4,7 +4,7 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * 比赛服务配置（对应 nacos ai-oj-contest.yaml 中 ai-oj.contest 段）
+ * 比赛服务配置（对应 application.yml 中 ai-oj.contest 段）
  *
  * @author wuzhudexiaopacai
  * @since 1.0

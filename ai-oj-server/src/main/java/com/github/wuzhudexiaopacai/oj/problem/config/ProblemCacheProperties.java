@@ -4,7 +4,7 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * 题库缓存配置（对应 nacos ai-oj-problem.yaml 中 ai-oj.problem.cache 段）
+ * 题库缓存配置（对应 application.yml 中 ai-oj.problem.cache 段）
  *
  * @author wuzhudexiaopacai
  * @since 1.0

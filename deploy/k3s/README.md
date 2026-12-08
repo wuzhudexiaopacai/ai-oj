@@ -1,6 +1,6 @@
 # AI-OJ 单体版：Jenkins + k3s CI/CD
 
-本目录是 `monolith` 分支的部署清单与流水线，风格与仓库原有微服务版 `k8s/`、`Jenkinsfile` 保持一致，但目标是**一个服务端 + 一个前端 + 一个沙箱 + MySQL + Redis**。
+本目录是 `monolith` 分支的 k3s 部署清单，目标是**一个服务端 + 一个前端 + 一个沙箱 + MySQL + Redis**；流水线为仓库根目录 [Jenkinsfile](../../Jenkinsfile)。
 
 ## 1. 运行时拓扑
 
@@ -51,7 +51,7 @@ kubectl -n ai-oj-monolith create token jenkins-deployer --duration=8760h
 ## 4. Jenkins 任务配置
 
 1. 新建 Pipeline 任务，SCM 指向本仓库 `monolith` 分支。
-2. **Script Path** 填 `deploy/k3s/Jenkinsfile`。
+2. **Script Path** 填 `Jenkinsfile`（仓库根目录）。
 3. 首次运行选择 `FORCE_FULL = true`、`DEPLOY = true`：
    - 流水线会用 `docker/mysql/init/` 生成 `mysql-init` ConfigMap；
    - `kubectl apply -k deploy/k3s` 创建全部工作负载；

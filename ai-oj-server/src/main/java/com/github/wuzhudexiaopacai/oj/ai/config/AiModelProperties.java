@@ -4,10 +4,9 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * DashScope（通义千问）模型连接与调用参数，对应 Nacos 中 spring.ai.dashscope 段。
+ * DashScope（通义千问）模型连接与调用参数，对应 application.yml 中 spring.ai.dashscope 段。
  *
- * <p>该配置由 Spring Cloud 的 ConfigurationPropertiesRebinder 在 Nacos 推送变更时自动重新绑定，
- * 配合 {@link AiConfig} 中 {@code @RefreshScope} 的模型 Bean 实现密钥/URL/模型名热更新，无需重启服务。</p>
+ * <p>配置在服务启动时绑定，修改后需重启服务生效。</p>
  *
  * @author wuzhudexiaopacai
  * @since 1.0

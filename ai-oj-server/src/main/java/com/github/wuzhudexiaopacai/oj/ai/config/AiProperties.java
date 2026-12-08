@@ -4,7 +4,7 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * AI 服务配置属性（对应 Nacos ai-oj-ai.yaml 中 ai-oj.ai 段）
+ * AI 服务配置属性（对应 application.yml 中 ai-oj.ai 段）
  *
  * @author wuzhudexiaopacai
  * @since 1.0
