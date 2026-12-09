@@ -289,9 +289,9 @@ ai-oj/
 
 仓库提供完整的 Jenkins + k3s 流水线，见 [deploy/k3s/README.md](deploy/k3s/README.md)：
 
-- `deploy/k3s/` 包含五容器 k8s 清单、BuildKit、Jenkins RBAC 与 NetworkPolicy；
+- `deploy/k3s/` 包含五容器 k8s 清单、Jenkins RBAC 与 NetworkPolicy；
 - 根目录 `Jenkinsfile` 按 `git diff` 增量构建 server/frontend/sandbox；
-- 镜像由 BuildKit 直接写入 k3s containerd，无需私有镜像仓库；
+- 镜像由现有 `ai-oj` 命名空间的 BuildKit 直接写入 k3s containerd，无需私有镜像仓库；
 - 前端通过 NodePort `30080` 暴露。
 
 ## 测试

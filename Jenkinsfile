@@ -42,7 +42,8 @@ pipeline {
     environment {
         NS = 'ai-oj-monolith'
         PATH = "/var/jenkins_home/tools/bin:/var/jenkins_home/tools/maven/bin:${env.PATH}"
-        BUILDKIT_ADDR = 'tcp://buildkit.ai-oj-monolith.svc.cluster.local:1234'
+        // 复用旧微服务命名空间中的 BuildKit，避免重复运行构建守护进程。
+        BUILDKIT_ADDR = 'tcp://buildkit.ai-oj.svc.cluster.local:1234'
         KUBECONFIG_CREDENTIAL = 'kubeconfig-ai-oj-monolith'
         // TAG / CHANGED / CONFIG_ONLY 在 Checkout & Detect 中运行时写入，
         // 不能在此预声明，否则 Declarative Pipeline 会在阶段边界覆盖运行时赋值。

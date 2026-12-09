@@ -12,16 +12,16 @@
 | Deployment | `ai-oj-server` | 单体服务端，Service 固定为 `ai-oj-server:8080` |
 | Deployment | `ai-oj-frontend` | Nginx + `/api` `/ws` `/files` 代理，NodePort `30080` |
 | Deployment | `ai-oj-sandbox` | isolate 进程隔离判题，Service 固定为 `sandbox:8000` |
-| Deployment | `buildkit` | Jenkins 构建镜像，直写 k3s containerd |
+| BuildKit | `buildkit.ai-oj` | 复用旧微服务命名空间的现有实例，直写 k3s containerd |
 
 `docker/mysql/init/08-seed.sql` 中 `judge_sandbox.base_url` 为 `http://sandbox:8000`，因此沙箱 Service 必须叫 `sandbox`；前端入口脚本通过 `POD_NAMESPACE` 解析 `ai-oj-server.<ns>.svc.cluster.local`，因此服务端 Service 必须叫 `ai-oj-server`。
 
 ## 2. 前置条件
 
 - k3s（内置 `local-path` StorageClass 与 NetworkPolicy 控制器），节点使用 **cgroup v2**。
-- Jenkins 可访问集群内 `buildkit.ai-oj-monolith.svc.cluster.local:1234`。
+- Jenkins 可访问集群内现有 `buildkit.ai-oj.svc.cluster.local:1234`。
 - Jenkins 节点具备：`git`、JDK 21、Maven 3.9、`kubectl`、`buildctl`。
-- 已按宿主机需要配置 Docker Hub 镜像加速（`/etc/rancher/k3s/registries.yaml`），与 `40-buildkit.yaml` 中的 mirrors 保持一致。
+- 已按宿主机需要配置 Docker Hub 镜像加速（`/etc/rancher/k3s/registries.yaml`），与现有 BuildKit 的 mirrors 保持一致。
 
 ## 3. 首次部署（管理员一次性操作）
 
@@ -35,9 +35,12 @@ kubectl apply -f deploy/k3s/01-secrets.yaml
 # 3. Jenkins 发布权限（ServiceAccount + Role + RoleBinding）
 kubectl apply -f deploy/k3s/45-jenkins-rbac.yaml
 
-# 4. BuildKit（首次构建前必须先就绪）
-kubectl apply -f deploy/k3s/40-buildkit.yaml
-kubectl -n ai-oj-monolith rollout status deploy/buildkit --timeout=300s
+# 4. 验证复用的 BuildKit
+kubectl -n ai-oj rollout status deploy/buildkit --timeout=300s
+# 若 ai-oj 中没有 BuildKit，可部署独立实例：
+# kubectl apply -f deploy/k3s/40-buildkit.yaml
+# kubectl -n ai-oj-monolith rollout status deploy/buildkit --timeout=300s
+# 同时把 Jenkinsfile 的 BUILDKIT_ADDR 改为 buildkit.ai-oj-monolith.svc.cluster.local:1234。
 ```
 
 生成 Jenkins 使用的 kubeconfig（只具备该命名空间发布权限）：
@@ -91,7 +94,7 @@ kubectl -n ai-oj-monolith set image deploy/ai-oj-server server=ai-oj-monolith-se
 ## 7. 部署后验证
 
 ```bash
-# 五个业务 Pod + buildkit
+# 五个业务 Pod（BuildKit 复用 ai-oj 命名空间）
 kubectl -n ai-oj-monolith get pods
 
 # 数据库与种子数据
