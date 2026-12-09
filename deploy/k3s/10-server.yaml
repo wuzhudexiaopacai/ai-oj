@@ -40,7 +40,7 @@ spec:
       terminationGracePeriodSeconds: 40
       containers:
         - name: server
-          image: ai-oj-monolith-server:latest
+          image: docker.io/library/ai-oj-monolith-server:latest
           imagePullPolicy: IfNotPresent
           env:
             - name: SERVER_PORT

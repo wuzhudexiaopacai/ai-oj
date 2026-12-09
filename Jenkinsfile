@@ -167,13 +167,13 @@ pipeline {
                 withCredentials([file(credentialsId: env.KUBECONFIG_CREDENTIAL, variable: 'KUBECONFIG')]) {
                     script {
                         if (hasService('sandbox')) {
-                            setImageAndWait('ai-oj-sandbox', 'sandbox', "ai-oj-monolith-sandbox:${env.TAG}", 600)
+                            setImageAndWait('ai-oj-sandbox', 'sandbox', "docker.io/library/ai-oj-monolith-sandbox:${env.TAG}", 600)
                         }
                         if (hasService('server')) {
-                            setImageAndWait('ai-oj-server', 'server', "ai-oj-monolith-server:${env.TAG}", 600)
+                            setImageAndWait('ai-oj-server', 'server', "docker.io/library/ai-oj-monolith-server:${env.TAG}", 600)
                         }
                         if (hasService('frontend')) {
-                            setImageAndWait('ai-oj-frontend', 'frontend', "ai-oj-monolith-frontend:${env.TAG}", 300)
+                            setImageAndWait('ai-oj-frontend', 'frontend', "docker.io/library/ai-oj-monolith-frontend:${env.TAG}", 300)
                         }
                     }
                 }
@@ -221,7 +221,9 @@ def buildImage(String service) {
     def contexts = [server: '.', frontend: 'ai-oj-frontend', sandbox: 'ai-oj-sandbox']
     def dockerfileDirs = [server: 'docker', frontend: 'ai-oj-frontend', sandbox: 'ai-oj-sandbox']
     def dockerfileNames = [server: 'service.Dockerfile', frontend: 'Dockerfile', sandbox: 'Dockerfile']
-    def image = "ai-oj-monolith-${service}"
+    // 必须带 docker.io/library/ 前缀：kubelet 会把裸名归一化成这个形式，
+    // 只有 containerd 里存的名字与之一致，CRI 才能命中本地镜像（IfNotPresent 才不会去远程拉）。
+    def image = "docker.io/library/ai-oj-monolith-${service}"
 
     sh """
         set -e

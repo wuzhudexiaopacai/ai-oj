@@ -38,7 +38,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: sandbox
-          image: ai-oj-monolith-sandbox:latest
+          image: docker.io/library/ai-oj-monolith-sandbox:latest
           imagePullPolicy: IfNotPresent
           securityContext:
             privileged: true

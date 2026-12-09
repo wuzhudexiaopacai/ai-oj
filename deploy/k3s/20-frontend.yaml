@@ -38,7 +38,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ai-oj-monolith-frontend:latest
+          image: docker.io/library/ai-oj-monolith-frontend:latest
           imagePullPolicy: IfNotPresent
           env:
             - name: POD_NAMESPACE
