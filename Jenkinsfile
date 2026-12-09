@@ -59,20 +59,22 @@ pipeline {
                     def all = ['server', 'frontend', 'sandbox']
                     def services = [] as Set
                     def configOnly = false
+                    def module = (params.MODULE ?: 'auto').toString().trim()
+                    echo "构建参数：FORCE_FULL=${params.FORCE_FULL}，MODULE=${module}，DEPLOY=${params.DEPLOY}"
 
                     if (params.FORCE_FULL) {
                         services.addAll(all)
                         configOnly = true
                         echo '全量模式：构建全部服务'
-                    } else if (params.MODULE == 'all') {
+                    } else if (module == 'all') {
                         services.addAll(all)
                         echo '全量模式：构建全部服务'
-                    } else if (params.MODULE == 'config') {
+                    } else if (module == 'config') {
                         configOnly = true
                         echo '仅应用 k8s 清单'
-                    } else if (params.MODULE in all) {
-                        services << params.MODULE
-                        echo "指定服务模式：${params.MODULE}"
+                    } else if (module in all) {
+                        services << module
+                        echo "指定服务模式：${module}"
                     } else {
                         def base = env.GIT_PREVIOUS_SUCCESSFUL_COMMIT?.trim()
                         if (!base) {
