@@ -230,7 +230,7 @@ def buildImage(String service) {
           --local context=${contexts[service]} \
           --local dockerfile=${dockerfileDirs[service]} \
           --opt filename=${dockerfileNames[service]} \
-          --output type=image,name=${image}:${env.TAG},name=${image}:latest,push=false
+          --output 'type=image,"name=${image}:${env.TAG},${image}:latest",push=false'
     """
 }
 
