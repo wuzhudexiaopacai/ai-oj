@@ -1,0 +1,100 @@
+# 镜像自动解包器。
+#
+# 背景：BuildKit（containerd worker）把镜像直写进 k3s 的 containerd content store，
+# 但不会把镜像解包（unpack）成 overlayfs snapshot。CRI/kubelet 创建容器根文件系统时
+# 找不到 snapshot，就报 CreateContainerError —— "image ... not found"，即使
+# `ctr images ls` / `crictl images` 能看到该镜像。
+#
+# 旧微服务镜像之所以 unpacked=true，是因为它们是 kubelet 从仓库 pull 下来的（pull 会解包）；
+# 单体版用 push=false 直写，跳过了 pull，所以必须自己解包。
+#
+# 本组件在节点上常驻：每 15s 扫描 k8s.io 命名空间，把 unpacked=false 的 ai-oj-monolith
+# 镜像做一轮 export → rm → import（import 默认会解包），让 kubelet 能正常创建容器。
+# 复用节点已有的 busybox 镜像 + k3s 自带的静态 ctr（/var/lib/rancher/k3s/data/current/bin），
+# 无需下载任何新镜像。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: image-unpacker
+  namespace: ai-oj-monolith
+  labels:
+    app: image-unpacker
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: image-unpacker
+  template:
+    metadata:
+      labels:
+        app: image-unpacker
+    spec:
+      # 单节点 k3s 通常带 control-plane 污点，容忍以保证能调度上去。
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+        - key: node-role.kubernetes.io/master
+          operator: Exists
+          effect: NoSchedule
+      containers:
+        - name: unpacker
+          # 节点上已有该镜像（k3s 自带），IfNotPresent 不会触发下载。
+          image: docker.io/rancher/mirrored-library-busybox:1.38.0
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          command: ["/bin/sh"]
+          args:
+            - -c
+            - |
+              set -u
+              # k3s 把 ctr 做成 k3s 二进制的子命令；`k3s ctr` 默认连 k3s 的 containerd socket。
+              K3S=/host/bin/k3s
+              NS=k8s.io
+              ADDR=/run/k3s/containerd/containerd.sock
+              echo "[image-unpacker] started, namespace=$NS addr=$ADDR"
+              while true; do
+                # images check 最后一列是 unpacked（true/false）；只处理单体镜像，避免动到别的镜像。
+                "$K3S" ctr --address "$ADDR" -n "$NS" images check 2>/dev/null \
+                  | awk '$NF=="false"{print $1}' \
+                  | grep -E 'ai-oj-monolith' \
+                  | while IFS= read -r img; do
+                      [ -z "$img" ] && continue
+                      tmp="/tmp/$(echo "$img" | tr '/:' '__').tar"
+                      echo "[image-unpacker] unpacking $img"
+                      # round-trip：export 出 tar → 删掉原镜像记录 → import 时默认解包
+                      "$K3S" ctr --address "$ADDR" -n "$NS" images export "$tmp" "$img" >/dev/null 2>&1 || { rm -f "$tmp"; continue; }
+                      "$K3S" ctr --address "$ADDR" -n "$NS" images rm "$img" >/dev/null 2>&1 || true
+                      "$K3S" ctr --address "$ADDR" -n "$NS" images import --all-platforms --no-unpack=false "$tmp" >/dev/null 2>&1 || true
+                      rm -f "$tmp"
+                      echo "[image-unpacker] done $img"
+                    done
+                sleep 15
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          volumeMounts:
+            # k3s 的 containerd socket，挂载到默认路径，`k3s ctr` 无需额外指定地址。
+            - name: containerd-sock
+              mountPath: /run/k3s/containerd/containerd.sock
+            # k3s 自带的静态二进制目录（含 k3s / ctr 符号链接）。
+            - name: k3s-bin
+              mountPath: /host/bin
+              readOnly: true
+      volumes:
+        - name: containerd-sock
+          hostPath:
+            path: /run/k3s/containerd/containerd.sock
+            type: Socket
+        - name: k3s-bin
+          hostPath:
+            path: /var/lib/rancher/k3s/data/current/bin
+            type: Directory

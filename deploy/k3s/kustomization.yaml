@@ -12,3 +12,4 @@ resources:
   - 20-frontend.yaml
   - 30-sandbox.yaml
   - 50-networkpolicy.yaml
+  - 60-image-unpacker.yaml
