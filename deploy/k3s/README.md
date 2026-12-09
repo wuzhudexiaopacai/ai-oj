@@ -10,7 +10,7 @@
 | Deployment | `mysql` | `ai_oj_monolith` 独立库，数据挂 `mysql-data` |
 | Deployment | `redis` | 验证码、令牌黑名单、判题队列，挂 `redis-data` |
 | Deployment | `ai-oj-server` | 单体服务端，Service 固定为 `ai-oj-server:8080` |
-| Deployment | `ai-oj-frontend` | Nginx + `/api` `/ws` `/files` 代理，NodePort `30080` |
+| Deployment | `ai-oj-frontend` | Nginx + `/api` `/ws` `/files` 代理，NodePort `30081` |
 | Deployment | `ai-oj-sandbox` | isolate 进程隔离判题，Service 固定为 `sandbox:8000` |
 | BuildKit | `buildkit.ai-oj` | 复用旧微服务命名空间的现有实例，直写 k3s containerd |
 
@@ -59,7 +59,7 @@ kubectl -n ai-oj-monolith create token jenkins-deployer --duration=8760h
    - 流水线会用 `docker/mysql/init/` 生成 `mysql-init` ConfigMap；
    - `kubectl apply -k deploy/k3s` 创建全部工作负载；
    - 构建并发布三个应用镜像。
-4. 访问 `http://<节点IP>:30080`。
+4. 访问 `http://<节点IP>:30081`。
 
 > 注意：`mysql-init` 只在 MySQL 数据目录为空时执行。若需要重新初始化，先删除 `mysql` Deployment 与 `mysql-data` PVC 再重新发布。
 
@@ -102,7 +102,7 @@ kubectl -n ai-oj-monolith exec deploy/mysql -- \
   mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SHOW DATABASES; SELECT id,username FROM ai_oj_monolith.sys_user;"
 
 # 接口（经前端代理）
-curl -fsS http://<节点IP>:30080/api/problem/tags
+curl -fsS http://<节点IP>:30081/api/problem/tags
 
 # 沙箱健康
 kubectl -n ai-oj-monolith exec deploy/ai-oj-server -- \
