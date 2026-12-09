@@ -10,10 +10,18 @@ import { computed } from 'vue'
 import { judgeStatusOf } from '@/utils/oj'
 
 const props = defineProps({
-  status: { type: Number, required: true }
+  status: { type: Number, required: true },
+  // judge=提交评测（默认，会判对错）；run=自测运行（只跑程序不校验答案，ACCEPTED 显示"运行成功"而非"答案正确"）
+  mode: { type: String, default: 'judge' }
 })
 
-const status = computed(() => judgeStatusOf(props.status))
+const status = computed(() => {
+  const base = judgeStatusOf(props.status)
+  if (props.mode === 'run' && base.key === 'ACCEPTED') {
+    return { ...base, desc: '运行成功' }
+  }
+  return base
+})
 </script>
 
 <style scoped>

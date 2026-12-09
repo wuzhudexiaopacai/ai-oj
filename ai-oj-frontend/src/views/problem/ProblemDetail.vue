@@ -106,7 +106,7 @@
               <!-- 自测结果 -->
               <div v-if="runResult" class="run-result">
                 <div class="run-result-head">
-                  <JudgeStatusTag :status="runResult.status" />
+                  <JudgeStatusTag :status="runResult.status" mode="run" />
                   <span v-if="runResult.timeUsed != null" class="oj-muted">耗时 {{ runResult.timeUsed }} ms</span>
                   <span v-if="runResult.memoryUsed != null" class="oj-muted">内存 {{ formatMemory(runResult.memoryUsed) }}</span>
                 </div>
@@ -128,7 +128,7 @@
                   <pre class="case-pre error">{{ runResult.errorMessage }}</pre>
                 </div>
                 <div v-if="!runResult.output && !runResult.errorMessage" class="oj-muted run-empty">
-                  （无输出）
+                  程序未产生输出，请检查是否缺少打印语句（如 printf / cout / print）
                 </div>
               </div>
             </div>
