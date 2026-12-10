@@ -82,6 +82,20 @@
 
     <!-- 全局 AI 助手：精灵球悬浮球 + 可停靠面板 -->
     <AiAssistant />
+
+    <!-- 移动端底部标签栏（≤768px 显示，替代顶栏导航） -->
+    <nav class="mobile-tabbar" aria-label="移动端导航">
+      <router-link
+        v-for="t in mobileTabs"
+        :key="t.key"
+        :to="t.to"
+        class="tab-item"
+        :class="{ active: activeTab === t.key }"
+      >
+        <el-icon :size="20"><component :is="t.icon" /></el-icon>
+        <span class="tab-label">{{ t.label }}</span>
+      </router-link>
+    </nav>
   </el-container>
 </template>
 
@@ -89,7 +103,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { Sunny, Moon, ArrowDown, User, SwitchButton, Setting } from '@element-plus/icons-vue'
+import { Sunny, Moon, ArrowDown, User, SwitchButton, Setting, HomeFilled, Reading, Tickets, Trophy } from '@element-plus/icons-vue'
 import { useThemeStore } from '@/stores/theme'
 import { useUserStore } from '@/stores/user'
 import AiAssistant from '@/components/AiAssistant.vue'
@@ -133,6 +147,26 @@ const activeMenu = computed(() => {
   if (path.startsWith('/submission')) return '/submission'
   if (path.startsWith('/contest')) return '/contest'
   return '/'
+})
+
+// 移动端底部标签栏：与顶栏一级导航对齐，末项「我的」根据登录态跳转
+const mobileTabs = computed(() => [
+  { key: 'home', label: '首页', to: '/', icon: HomeFilled },
+  { key: 'problem', label: '题库', to: '/problem', icon: Reading },
+  { key: 'submission', label: '提交', to: '/submission', icon: Tickets },
+  { key: 'contest', label: '比赛', to: '/contest', icon: Trophy },
+  { key: 'me', label: '我的', to: userStore.isLogin ? '/user/profile' : '/login', icon: User }
+])
+
+// 当前高亮标签；比赛做题页归入「题库」，避免误亮「比赛」
+const activeTab = computed(() => {
+  const path = route.path
+  if (/^\/contest\/[^/]+\/problem\//.test(path)) return 'problem'
+  if (path.startsWith('/problem')) return 'problem'
+  if (path.startsWith('/submission')) return 'submission'
+  if (path.startsWith('/contest')) return 'contest'
+  if (path.startsWith('/user') || path.startsWith('/login') || path.startsWith('/register')) return 'me'
+  return 'home'
 })
 
 function onUserCommand(command) {
@@ -289,6 +323,78 @@ function onUserCommand(command) {
 
 .footer-meta {
   font-size: 12px;
+}
+
+/* ================= 移动端底部标签栏 ================= */
+.mobile-tabbar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* 顶部吸顶头收紧：隐藏横向菜单与用户名，仅保留 logo / 主题 / 头像（或登录注册） */
+  .header-inner {
+    gap: 12px;
+    padding: 0 16px;
+  }
+
+  .nav-menu,
+  .user-name,
+  .user-entry > .el-icon {
+    display: none;
+  }
+
+  .logo-text {
+    font-size: 16px;
+  }
+
+  /* 主内容底部避让固定标签栏，避免内容被遮挡 */
+  .layout-main {
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    min-height: calc(100vh - 56px);
+  }
+
+  .layout-footer {
+    display: none;
+  }
+
+  /* 底部标签栏：毛玻璃 + 顶部细分割线，贴合移动端 App 观感 */
+  .mobile-tabbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 90;
+    height: calc(56px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--oj-header-bg-scrolled);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--oj-border);
+    box-shadow: 0 -2px 12px rgba(29, 33, 41, 0.06);
+  }
+
+  .tab-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: var(--oj-text-secondary);
+    font-size: 11px;
+    transition: color var(--oj-duration-fast) var(--oj-ease);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .tab-item:active {
+    opacity: 0.65;
+  }
+
+  .tab-item.active {
+    color: var(--oj-primary);
+    font-weight: 600;
+  }
 }
 
 .fade-enter-active,

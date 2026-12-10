@@ -943,3 +943,136 @@ html[data-theme='dark'] {
 .markdown-body .hljs-strong {
   font-weight: 600;
 }
+
+/* =====================================================================
+ * 移动端 / H5 适配
+ * 断点：≤768px 为手机横屏/竖屏主断点，≤480px 为小屏微调
+ * 说明：AppLayout 在手机上以底部标签栏替代顶栏菜单，主内容底部留出避让空间
+ * ===================================================================== */
+@media (max-width: 768px) {
+  /* 容器与卡片收敛留白，贴合手机窄屏 */
+  .oj-container {
+    padding: 0 16px;
+  }
+
+  .oj-card {
+    padding: 16px;
+    border-radius: var(--oj-radius-lg);
+  }
+
+  .oj-page {
+    padding: 18px 0 28px;
+  }
+
+  /* 页头统一改为纵向堆叠，标题与操作/筛选各占一行 */
+  .oj-page-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .oj-page-title {
+    font-size: 19px;
+  }
+
+  .oj-page-desc {
+    font-size: 12.5px;
+  }
+
+  /* 表格基础缩小，行高更紧凑 */
+  .el-table {
+    font-size: 12.5px;
+  }
+
+  .el-table th.el-table__cell {
+    font-size: 12px;
+    height: 40px;
+  }
+
+  .el-table td.el-table__cell {
+    padding: 9px 0;
+  }
+
+  /* 分页：允许换行并居中，避免窄屏被截断 */
+  .el-pagination {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 8px;
+    column-gap: 4px;
+  }
+
+  .el-pagination.is-background .el-pager li,
+  .el-pagination.is-background .btn-prev,
+  .el-pagination.is-background .btn-next {
+    min-width: 28px;
+  }
+
+  /* 弹窗 / 消息框 / 抽屉：贴近全屏，保留安全边距 */
+  .el-dialog {
+    width: calc(100vw - 32px) !important;
+    max-width: 480px;
+    margin-top: 8vh !important;
+  }
+
+  .el-message-box {
+    width: calc(100vw - 40px) !important;
+    max-width: 420px;
+  }
+
+  .el-drawer {
+    width: 88vw !important;
+  }
+
+  /* 提示气泡限制宽度，避免小屏溢出 */
+  .el-popper {
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (max-width: 480px) {
+  .oj-container {
+    padding: 0 12px;
+  }
+
+  .oj-page-title {
+    font-size: 18px;
+  }
+
+  .oj-card {
+    padding: 14px;
+  }
+}
+
+/* ================= 管理后台移动端 ================= */
+@media (max-width: 768px) {
+  /* 工具栏（筛选 / 搜索 / 操作）窄屏自动换行，输入与下拉铺满整行 */
+  .admin-main .toolbar,
+  .admin-main .toolbar-left,
+  .admin-main .toolbar-right {
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .admin-main .toolbar .el-input,
+  .admin-main .toolbar .el-select,
+  .admin-main .toolbar-left .el-input,
+  .admin-main .toolbar-left .el-select {
+    width: 100% !important;
+  }
+
+  /* 快捷操作按钮换行，避免溢出 */
+  .admin-main .quick-actions {
+    flex-wrap: wrap;
+  }
+
+  /* 表格字号与卡片内边距在窄屏收敛 */
+  .admin-main .el-table {
+    font-size: 12.5px;
+  }
+
+  .admin-main .oj-card {
+    padding: 14px;
+  }
+}

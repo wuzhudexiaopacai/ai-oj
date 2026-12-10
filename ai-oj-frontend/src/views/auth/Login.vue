@@ -210,4 +210,18 @@ async function onSubmit() {
   color: var(--oj-primary);
   font-weight: 500;
 }
+
+@media (max-width: 480px) {
+  .auth-page {
+    padding: 16px;
+  }
+
+  .auth-card {
+    padding: 30px 20px 24px;
+  }
+
+  .captcha-img {
+    width: 100px;
+  }
+}
 </style>

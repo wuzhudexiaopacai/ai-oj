@@ -106,7 +106,7 @@
               <!-- 自测结果 -->
               <div v-if="runResult" class="run-result">
                 <div class="run-result-head">
-                  <JudgeStatusTag :status="runResult.status" />
+                  <JudgeStatusTag :status="runResult.status" mode="run" />
                   <span v-if="runResult.timeUsed != null" class="oj-muted">耗时 {{ runResult.timeUsed }} ms</span>
                   <span v-if="runResult.memoryUsed != null" class="oj-muted">内存 {{ formatMemory(runResult.memoryUsed) }}</span>
                 </div>
@@ -128,7 +128,7 @@
                   <pre class="case-pre error">{{ runResult.errorMessage }}</pre>
                 </div>
                 <div v-if="!runResult.output && !runResult.errorMessage" class="oj-muted run-empty">
-                  （无输出）
+                  程序未产生输出，请检查是否缺少打印语句（如 printf / cout / print）
                 </div>
               </div>
             </div>
@@ -851,6 +851,51 @@ watch(
   .pane-right {
     height: auto;
     overflow: visible;
+  }
+}
+
+@media (max-width: 768px) {
+  .problem-page {
+    padding: 10px;
+  }
+
+  .split {
+    gap: 10px;
+  }
+
+  /* 编辑器卡片与工具栏收敛留白，语言选择固定宽度，重置按钮可换行 */
+  .editor-card {
+    padding: 10px;
+  }
+
+  .editor-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .editor-toolbar :deep(.el-select) {
+    width: 130px !important;
+  }
+
+  .title {
+    font-size: 17px;
+  }
+
+  /* 自测标题过长时隐藏说明文案，避免挤压换行 */
+  .run-panel-tip {
+    display: none;
+  }
+
+  /* 描述区 Tab 允许横向滚动，防止三个标签挤出容器 */
+  .desc :deep(.el-tabs__nav-wrap) {
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  /* 极窄屏：示例输入 / 输出改为上下堆叠 */
+  .sample {
+    flex-direction: column;
+    gap: 8px;
   }
 }
 </style>

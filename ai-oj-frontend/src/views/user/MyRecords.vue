@@ -25,7 +25,7 @@
               />
               <span class="toolbar-tip">共 {{ filteredContests.length }} 场</span>
             </div>
-            <el-table :data="pagedContests" size="small">
+            <el-table :data="pagedContests" size="small" class="m-table">
               <el-table-column label="比赛" min-width="220">
                 <template #default="{ row }">
                   <div class="contest-cell">
@@ -61,6 +61,29 @@
                 <el-empty :description="contestKeyword ? '没有匹配的比赛' : '还没有报名过比赛'" :image-size="60" />
               </template>
             </el-table>
+
+            <!-- 移动端：卡片式比赛记录（≤768px 替代表格） -->
+            <div class="mobile-cards">
+              <div v-for="row in pagedContests" :key="row.id" class="m-card">
+                <div class="m-card-head">
+                  <router-link class="list-link" :to="`/contest/${row.id}`">{{ row.title }}</router-link>
+                  <el-tag size="small" :type="contestStatusType(row.status)" effect="plain" round>
+                    {{ contestStatusText(row.status) }}
+                  </el-tag>
+                </div>
+                <p class="m-card-desc oj-muted">{{ row.description || '暂无简介' }}</p>
+                <div class="m-card-meta oj-muted">
+                  <span>{{ row.type === 1 ? 'OI' : 'ACM' }}</span>
+                  <span>{{ row.registerCount ?? 0 }} 人报名</span>
+                  <span>{{ formatTime(row.startTime, 'MM-DD HH:mm') }} 开始</span>
+                </div>
+              </div>
+              <el-empty
+                v-if="!pagedContests.length"
+                :description="contestKeyword ? '没有匹配的比赛' : '还没有报名过比赛'"
+                :image-size="60"
+              />
+            </div>
             <div v-if="filteredContests.length" class="pager">
               <el-pagination
                 v-model:current-page="contestPage"
@@ -365,5 +388,52 @@ onMounted(load)
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* ================= 移动端：卡片式比赛记录 ================= */
+.mobile-cards {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .m-table {
+    display: none;
+  }
+
+  .mobile-cards {
+    display: block;
+  }
+
+  .m-card {
+    padding: 12px 2px;
+    border-bottom: 1px solid var(--oj-divider);
+  }
+
+  .m-card:last-child {
+    border-bottom: none;
+  }
+
+  .m-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .m-card-desc {
+    margin: 6px 0 0;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .m-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 6px;
+    font-size: 12px;
+  }
 }
 </style>

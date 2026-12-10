@@ -14,7 +14,7 @@
           v-loading="loading"
           :data="list"
           size="small"
-          class="sub-table"
+          class="sub-table s-table"
           row-class-name="clickable-row"
           @row-click="openDetail"
         >
@@ -62,6 +62,27 @@
             <el-empty description="暂无提交记录" />
           </template>
         </el-table>
+
+        <!-- 移动端：卡片式提交记录（≤768px 替代表格） -->
+        <div v-loading="loading" class="mobile-cards">
+          <div v-for="row in list" :key="row.id" class="s-card" @click="openDetail(row)">
+            <div class="s-card-head">
+              <span class="s-card-title">
+                {{ row.problemKey ? row.problemKey + ' ' : '' }}{{ row.problemTitle || '题目 #' + row.problemId }}
+              </span>
+              <JudgeStatusTag :status="row.status" />
+            </div>
+            <div class="s-card-meta">
+              <span>{{ languageOf(row.language).label }}</span>
+              <span v-if="row.score != null">得分 {{ row.score }}</span>
+              <span class="oj-muted">
+                {{ row.timeUsed != null ? row.timeUsed + ' ms' : '-' }} / {{ formatMemory(row.memoryUsed) }}
+              </span>
+            </div>
+            <div class="s-card-time oj-muted">{{ formatTime(row.createTime) }}</div>
+          </div>
+          <el-empty v-if="!loading && !list.length" description="暂无提交记录" />
+        </div>
 
         <div class="pager">
           <!-- 每页条数单独用下拉控制，分页器只保留基础布局，避免带 sizes 布局在生产构建下不渲染 -->
@@ -187,5 +208,79 @@ onMounted(() => load())
 
 .page-size {
   width: 110px;
+}
+
+/* ================= 移动端：卡片式提交记录 ================= */
+.mobile-cards {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .s-table {
+    display: none;
+  }
+
+  .mobile-cards {
+    display: block;
+    min-height: 80px;
+  }
+
+  .table-card {
+    padding: 4px 12px 12px;
+  }
+
+  .s-card {
+    padding: 12px 2px;
+    border-bottom: 1px solid var(--oj-divider);
+    cursor: pointer;
+  }
+
+  .s-card:last-child {
+    border-bottom: none;
+  }
+
+  .s-card:active {
+    background: var(--oj-bg-fill);
+  }
+
+  .s-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .s-card-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+    color: var(--oj-text-primary);
+  }
+
+  .s-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--oj-text-regular);
+  }
+
+  .s-card-time {
+    margin-top: 4px;
+    font-size: 12px;
+  }
+
+  .pager {
+    justify-content: center;
+  }
+
+  .page-size {
+    display: none;
+  }
 }
 </style>

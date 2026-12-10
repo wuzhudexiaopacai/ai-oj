@@ -723,4 +723,52 @@ watch(contestId, () => {
     max-width: 180px;
   }
 }
+
+@media (max-width: 768px) {
+  .solve-page {
+    padding: 10px;
+  }
+
+  /* 顶部工具条允许换行：比赛名与倒计时可折到第二行 */
+  .solve-topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .topbar-left {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  /* 编辑器卡片与工具栏收敛留白，语言选择固定宽度 */
+  .editor-card {
+    padding: 10px;
+  }
+
+  .editor-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .editor-toolbar :deep(.el-select) {
+    width: 130px !important;
+  }
+
+  .title {
+    font-size: 17px;
+  }
+
+  /* 描述区 Tab 允许横向滚动 */
+  .desc :deep(.el-tabs__nav-wrap) {
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  /* 极窄屏：示例输入 / 输出改为上下堆叠 */
+  .sample {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
 </style>
