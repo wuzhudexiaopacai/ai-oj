@@ -28,6 +28,16 @@ struct CaseRunOutcome {
     stderr: String,
 }
 
+/// 编译命令需经 shell 执行：isolate 不对主程序名做 PATH 搜索，
+/// 直接 exec "gcc"/"javac" 会失败；包一层 /bin/sh -c 让 shell 在 box 内按 PATH 解析工具链。
+fn wrap_shell(cmd: &[String]) -> Vec<String> {
+    vec![
+        "/bin/sh".to_string(),
+        "-c".to_string(),
+        cmd.join(" "),
+    ]
+}
+
 impl Executor {
     pub fn new(backend: Arc<dyn SandboxBackend>, config: AppConfig) -> Self {
         Self {
@@ -83,7 +93,7 @@ impl Executor {
             .execute(ExecRequest {
                 name: container_name,
                 image: &lang.image,
-                cmd: cmd.clone(),
+                cmd: wrap_shell(cmd),
                 task_id,
                 work_dir: &self.config.work_dir,
                 limits: self.compile_limits(),
@@ -154,7 +164,7 @@ impl Executor {
             .execute(ExecRequest {
                 name: &name,
                 image: &lang.image,
-                cmd: vec!["sh".into(), "-c".into(), shell_cmd],
+                cmd: vec!["/bin/sh".into(), "-c".into(), shell_cmd],
                 task_id,
                 work_dir: &self.config.work_dir,
                 limits: self.run_limits(mem_bytes),
@@ -237,7 +247,7 @@ impl Executor {
                     .execute(ExecRequest {
                         name: container_name,
                         image: &lang.image,
-                        cmd: cmd.clone(),
+                        cmd: wrap_shell(cmd),
                         task_id,
                         work_dir: &spj_work_dir,
                         limits: self.compile_limits(),
@@ -280,7 +290,7 @@ impl Executor {
             .execute(ExecRequest {
                 name: container_name,
                 image: &lang.image,
-                cmd: vec!["sh".into(), "-c".into(), shell_cmd],
+                cmd: vec!["/bin/sh".into(), "-c".into(), shell_cmd],
                 task_id,
                 work_dir: &spj_work_dir,
                 limits: self.run_limits(256 * 1024 * 1024),
