@@ -1,7 +1,11 @@
 <template>
   <el-container class="admin-layout">
     <!-- 侧边栏 -->
-    <el-aside :width="collapsed ? '64px' : '220px'" class="admin-aside">
+    <el-aside
+      :width="collapsed ? '64px' : '220px'"
+      class="admin-aside"
+      :class="{ 'is-open': mobileNavOpen }"
+    >
       <div class="aside-logo" @click="$router.push('/admin')">
         <img src="/favicon.svg" alt="AI-OJ" class="logo-icon" />
         <span v-show="!collapsed" class="logo-text">管理后台</span>
@@ -13,6 +17,7 @@
         :collapse-transition="false"
         router
         class="aside-menu"
+        @select="mobileNavOpen = false"
       >
         <el-menu-item index="/admin/dashboard">
           <el-icon><Odometer /></el-icon>
@@ -48,13 +53,27 @@
       </div>
     </el-aside>
 
+    <!-- 移动端抽屉遮罩：点击关闭侧栏 -->
+    <div v-if="mobileNavOpen" class="nav-mask" @click="mobileNavOpen = false"></div>
+
     <el-container>
       <!-- 顶栏 -->
       <el-header class="admin-header" height="56px">
-        <el-breadcrumb separator="/">
-          <el-breadcrumb-item :to="{ path: '/admin/dashboard' }">管理后台</el-breadcrumb-item>
-          <el-breadcrumb-item v-if="route.meta.title">{{ route.meta.title }}</el-breadcrumb-item>
-        </el-breadcrumb>
+        <div class="header-left">
+          <el-button
+            class="nav-toggle"
+            text
+            circle
+            aria-label="打开菜单"
+            @click="mobileNavOpen = true"
+          >
+            <el-icon :size="18"><Menu /></el-icon>
+          </el-button>
+          <el-breadcrumb separator="/">
+            <el-breadcrumb-item :to="{ path: '/admin/dashboard' }">管理后台</el-breadcrumb-item>
+            <el-breadcrumb-item v-if="route.meta.title">{{ route.meta.title }}</el-breadcrumb-item>
+          </el-breadcrumb>
+        </div>
 
         <div class="header-right">
           <el-tooltip :content="isDark ? '切换到明亮模式' : '切换到暗黑模式'" placement="bottom">
@@ -105,12 +124,12 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import {
   Odometer, Collection, Trophy, User, Key, Sunny, Moon,
-  ArrowDown, SwitchButton, HomeFilled, Expand, Fold, Document
+  ArrowDown, SwitchButton, HomeFilled, Expand, Fold, Document, Menu
 } from '@element-plus/icons-vue'
 import { useThemeStore } from '@/stores/theme'
 import { useUserStore } from '@/stores/user'
@@ -121,7 +140,17 @@ const themeStore = useThemeStore()
 const userStore = useUserStore()
 
 const collapsed = ref(false)
+// 移动端抽屉侧栏开关
+const mobileNavOpen = ref(false)
 const isDark = computed(() => themeStore.isDark)
+
+// 路由切换后自动收起移动端抽屉
+watch(
+  () => route.path,
+  () => {
+    mobileNavOpen.value = false
+  }
+)
 
 // 高亮当前菜单（编辑页等深层路由归到所属列表菜单）
 const activeMenu = computed(() => {
@@ -283,6 +312,68 @@ function onUserCommand(command) {
 .admin-main {
   padding: 24px;
   background: var(--oj-bg-page);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 移动端抽屉：默认隐藏，桌面不显示 */
+.nav-toggle,
+.nav-mask {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .nav-toggle {
+    display: inline-flex;
+  }
+
+  /* 遮罩层：盖住内容，点击关闭 */
+  .nav-mask {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    background: rgba(0, 0, 0, 0.42);
+  }
+
+  /* 侧栏改为离屏抽屉，展开时滑入 */
+  .admin-aside {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100vh;
+    width: 220px !important;
+    z-index: 200;
+    transform: translateX(-100%);
+    transition: transform 0.25s var(--oj-ease);
+    box-shadow: var(--oj-shadow-pop);
+  }
+
+  .admin-aside.is-open {
+    transform: translateX(0);
+  }
+
+  .admin-main {
+    padding: 14px 12px 28px;
+  }
+
+  .admin-header {
+    padding: 0 12px;
+  }
+
+  /* 顶栏收紧：隐藏返回文字、用户名与下拉箭头，仅保留头像 */
+  .back-text,
+  .user-name,
+  .user-entry > .el-icon {
+    display: none;
+  }
 }
 
 .fade-enter-active,

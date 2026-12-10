@@ -1043,3 +1043,36 @@ html[data-theme='dark'] {
     padding: 14px;
   }
 }
+
+/* ================= 管理后台移动端 ================= */
+@media (max-width: 768px) {
+  /* 工具栏（筛选 / 搜索 / 操作）窄屏自动换行，输入与下拉铺满整行 */
+  .admin-main .toolbar,
+  .admin-main .toolbar-left,
+  .admin-main .toolbar-right {
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .admin-main .toolbar .el-input,
+  .admin-main .toolbar .el-select,
+  .admin-main .toolbar-left .el-input,
+  .admin-main .toolbar-left .el-select {
+    width: 100% !important;
+  }
+
+  /* 快捷操作按钮换行，避免溢出 */
+  .admin-main .quick-actions {
+    flex-wrap: wrap;
+  }
+
+  /* 表格字号与卡片内边距在窄屏收敛 */
+  .admin-main .el-table {
+    font-size: 12.5px;
+  }
+
+  .admin-main .oj-card {
+    padding: 14px;
+  }
+}

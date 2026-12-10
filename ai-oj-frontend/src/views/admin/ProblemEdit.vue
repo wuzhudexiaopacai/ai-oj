@@ -1221,4 +1221,70 @@ onMounted(() => {
   color: var(--oj-text-regular);
   font-size: 13px;
 }
+
+/* ================= 移动端：编辑页排版适配 ================= */
+@media (max-width: 768px) {
+  /* 吸顶操作栏：标题与动作按钮纵向堆叠，避免互相挤压 */
+  .edit-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .header-left {
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .header-title {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .header-right {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* 动作按钮统一由 gap 控制间距 */
+  .header-right :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  .edit-body {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  /* 表单多列网格在窄屏折叠为单列 */
+  .edit-form :deep(.el-col) {
+    flex: 0 0 100%;
+    max-width: 100%;
+  }
+
+  /* 标签改为顶部对齐，控件占满整行，消除逐字换行与裁切 */
+  .edit-form :deep(.el-form-item) {
+    display: block;
+  }
+
+  .edit-form :deep(.el-form-item__label) {
+    width: auto !important;
+    justify-content: flex-start;
+    padding: 0 0 4px;
+    line-height: 1.4;
+    text-align: left;
+  }
+
+  .edit-form :deep(.el-form-item__content) {
+    margin-left: 0 !important;
+  }
+}
 </style>
