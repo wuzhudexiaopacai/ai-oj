@@ -32,7 +32,7 @@
       </div>
 
       <div class="oj-card table-card oj-reveal" style="--reveal-delay: 0.08s">
-        <el-table v-loading="loading" :data="list" @row-click="goDetail">
+        <el-table v-loading="loading" :data="list" class="p-table" @row-click="goDetail">
           <el-table-column label="状态" width="92" align="center">
             <template #default="{ row }">
               <el-tooltip v-if="isSolved(row)" content="已通过" placement="top">
@@ -83,6 +83,45 @@
             <el-empty description="暂无题目" />
           </template>
         </el-table>
+
+        <!-- 移动端：卡片式题目列表（≤768px 替代表格） -->
+        <div v-loading="loading" class="mobile-cards">
+          <div
+            v-for="row in list"
+            :key="row.id"
+            class="p-card"
+            @click="goDetail(row)"
+          >
+            <div class="p-card-head">
+              <span class="p-card-key">{{ row.problemKey }}</span>
+              <span class="p-card-title">{{ row.title }}</span>
+              <DifficultyTag :difficulty="row.difficulty" />
+            </div>
+            <div class="p-card-meta">
+              <span class="p-card-status">
+                <el-icon v-if="isSolved(row)" color="var(--oj-success)" :size="16"><CircleCheckFilled /></el-icon>
+                <el-tag v-else-if="isAttempted(row)" size="small" type="warning" effect="plain" round>尝试过</el-tag>
+                <span v-else class="oj-muted">未作答</span>
+              </span>
+              <span class="oj-muted">通过率 {{ formatRate(row.acceptCount, row.submitCount) }}</span>
+              <span class="oj-muted">提交 {{ row.submitCount }}</span>
+            </div>
+            <div v-if="row.tags && row.tags.length" class="p-card-tags">
+              <el-tag
+                v-for="tag in row.tags"
+                :key="tag.id"
+                size="small"
+                effect="plain"
+                round
+                class="problem-tag"
+                :style="tag.color ? { color: tag.color, borderColor: tag.color } : {}"
+              >
+                {{ tag.name }}
+              </el-tag>
+            </div>
+          </div>
+          <el-empty v-if="!loading && !list.length" description="暂无题目" />
+        </div>
 
         <div class="pager">
           <!-- 每页条数单独用下拉控制，分页器只保留基础布局，避免带 sizes 布局在生产构建下不渲染 -->
@@ -216,5 +255,105 @@ onMounted(() => {
 
 .page-size {
   width: 110px;
+}
+
+/* ================= 移动端：卡片式列表 ================= */
+.mobile-cards {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* 筛选器整行铺满：下拉固定宽度，搜索框自适应 */
+  .filters {
+    width: 100%;
+  }
+
+  .filters .el-select {
+    flex: 0 0 100px;
+    width: 100px !important;
+  }
+
+  .filters .el-input {
+    flex: 1;
+    width: auto !important;
+  }
+
+  .p-table {
+    display: none;
+  }
+
+  .mobile-cards {
+    display: block;
+    min-height: 80px;
+  }
+
+  .table-card {
+    padding: 4px 12px 12px;
+  }
+
+  .p-card {
+    padding: 12px 2px;
+    border-bottom: 1px solid var(--oj-divider);
+    cursor: pointer;
+  }
+
+  .p-card:last-child {
+    border-bottom: none;
+  }
+
+  .p-card:active {
+    background: var(--oj-bg-fill);
+  }
+
+  .p-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .p-card-key {
+    flex-shrink: 0;
+    font-family: 'SFMono-Regular', Consolas, monospace;
+    font-size: 12px;
+    color: var(--oj-text-secondary);
+  }
+
+  .p-card-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+    color: var(--oj-text-primary);
+  }
+
+  .p-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 8px;
+    font-size: 12px;
+  }
+
+  .p-card-status {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .p-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .pager {
+    justify-content: center;
+  }
+
+  .page-size {
+    display: none;
+  }
 }
 </style>

@@ -151,4 +151,15 @@ onMounted(load)
   justify-content: flex-end;
   margin-top: 20px;
 }
+
+@media (max-width: 768px) {
+  .contest-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .pager {
+    justify-content: center;
+  }
+}
 </style>

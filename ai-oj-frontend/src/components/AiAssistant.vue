@@ -883,4 +883,17 @@ html[data-theme='dark'] .tool-btn.is-active {
     transition: none;
   }
 }
+
+/* 移动端：浮动面板铺满可用宽度并避让底部标签栏 */
+@media (max-width: 768px) {
+  .ai-panel.is-float {
+    left: 8px !important;
+    right: 8px !important;
+    top: 68px !important;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: none !important;
+  }
+}
 </style>
