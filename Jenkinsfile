@@ -183,12 +183,14 @@ pipeline {
         stage('Smoke Test') {
             when { expression { params.DEPLOY && (env.CHANGED?.trim() || env.CONFIG_ONLY == 'true') } }
             steps {
-                sh '''
-                    set -e
-                    kubectl -n "$NS" get pods
-                    curl -fsS --retry 12 --retry-delay 5 --retry-connrefused \
-                      http://ai-oj-frontend."$NS".svc.cluster.local/api/problem/tags | head -c 300
-                '''
+                withCredentials([file(credentialsId: env.KUBECONFIG_CREDENTIAL, variable: 'KUBECONFIG')]) {
+                    sh '''
+                        set -e
+                        kubectl -n "$NS" get pods
+                        curl -fsS --retry 12 --retry-delay 5 --retry-connrefused \
+                          http://ai-oj-frontend."$NS".svc.cluster.local/api/problem/tags | head -c 300
+                    '''
+                }
             }
         }
     }
