@@ -184,7 +184,7 @@ async function ask(scene, question) {
   })
   if (!messages.value[index].content) {
     // 后端模型未配置 Key 时流会直接结束，这里给出可定位的提示
-    messages.value[index].content = 'AI 服务未返回内容，请检查模型 API Key 是否已正确配置。'
+    messages.value[index].content = 'AI 助手未返回内容，请检查模型 API Key 是否已正确配置。'
   }
   scrollToBottom()
 }
@@ -198,7 +198,7 @@ async function runAsk(scene, question) {
     await ask(scene, question)
   } catch (e) {
     if (e?.name !== 'AbortError') {
-      messages.value.push({ role: 'assistant', content: `抱歉，AI 服务暂时不可用：${e.message || '请求失败'}` })
+      messages.value.push({ role: 'assistant', content: `抱歉，AI 助手暂时不可用：${e.message || '请求失败'}` })
     }
   } finally {
     setSending(false)

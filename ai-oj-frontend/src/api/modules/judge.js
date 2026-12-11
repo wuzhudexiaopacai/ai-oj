@@ -1,6 +1,6 @@
 import request from '../request'
 
-/** 判题服务（ai-oj-judge） */
+/** 判题接口 */
 export function submitCode(data) {
   return request.post('/judge/submit', data)
 }
@@ -19,7 +19,7 @@ export function runCode(data) {
 
 /**
  * 按 submitId 查询提交详情（含用例明细、编译错误信息）
- * 注意：判题服务 /submission/{id} 只接受数据库主键 ID，前端拿不到，
+ * 注意：后端 /submission/{id} 只接受数据库主键 ID，前端拿不到，
  * 因此统一使用 /submission/submit/{submitId}
  */
 export function getSubmission(submitId) {

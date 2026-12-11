@@ -7,9 +7,9 @@ import request from '../request'
 
 // ==================== 总览 ====================
 
-/** Dashboard 统计：聚合各服务分页接口的 total（避免新增后端接口） */
+/** Dashboard 统计：聚合各模块分页接口的 total（避免新增后端接口） */
 export async function fetchDashboardStats() {
-  // allSettled + silent：单个服务不可用不应导致整页统计失败或弹出错误提示
+  // allSettled + silent：单个接口不可用不应导致整页统计失败或弹出错误提示
   const [userPage, problemPage, submissionPage, contestPage] = await Promise.allSettled([
     request.get('/admin/user/page', { params: { pageNum: 1, pageSize: 1 }, silent: true }),
     request.get('/problem/page', { params: { pageNum: 1, pageSize: 1 }, silent: true }),

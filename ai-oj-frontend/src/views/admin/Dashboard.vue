@@ -38,7 +38,7 @@
     <!-- 系统状态 -->
     <div class="oj-card section-card oj-reveal" style="--reveal-delay: 0.16s">
       <div class="section-head">
-        <span class="section-title">服务状态</span>
+        <span class="section-title">系统状态</span>
         <el-button text size="small" :icon="Refresh" :loading="healthLoading" @click="loadHealth">
           刷新
         </el-button>
@@ -105,19 +105,19 @@ const statCards = computed(() => [
   { label: '比赛场次', value: stats.value.contestTotal, icon: Trophy, to: '/admin/contest' }
 ])
 
-// ==================== 服务健康检查 ====================
+// ==================== 系统健康检查 ====================
 
 const healthLoading = ref(false)
 const healthList = ref([])
 
 const SERVICES = [
   // 注意：request 实例 baseURL 已是 /api，此处必须写相对路径，否则会变成 /api/api/... 404
-  { name: '网关', url: '/auth/captcha' },
-  { name: '题库服务', url: '/problem/page?pageNum=1&pageSize=1' },
-  { name: '判题服务', url: '/submission/page?pageNum=1&pageSize=1' },
-  { name: '比赛服务', url: '/contest/page?pageNum=1&pageSize=1' },
-  { name: '文件服务', url: '/file/page?pageNum=1&pageSize=1' },
-  { name: 'AI 服务', url: '/ai/session/page?pageNum=1&pageSize=1' }
+  { name: '登录鉴权', url: '/auth/captcha' },
+  { name: '题库', url: '/problem/page?pageNum=1&pageSize=1' },
+  { name: '判题', url: '/submission/page?pageNum=1&pageSize=1' },
+  { name: '比赛', url: '/contest/page?pageNum=1&pageSize=1' },
+  { name: '文件', url: '/file/page?pageNum=1&pageSize=1' },
+  { name: 'AI 助手', url: '/ai/session/page?pageNum=1&pageSize=1' }
 ]
 
 async function loadHealth() {
@@ -131,9 +131,9 @@ async function loadHealth() {
           return { name: s.name, ok: true }
         } catch (e) {
           const status = e.response?.status
-          // 401/403 说明服务在线（仅鉴权未通过）
+          // 401/403 说明接口在线（仅鉴权未通过）
           if (status === 401 || status === 403) return { name: s.name, ok: true }
-          // 无响应（超时/服务未注册到网关）或 404/5xx 均视为异常
+          // 无响应（超时/接口不可达）或 404/5xx 均视为异常
           return { name: s.name, ok: false }
         }
       })

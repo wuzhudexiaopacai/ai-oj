@@ -50,7 +50,7 @@ request.interceptors.response.use(
     if (error.response?.status === 401) {
       handleUnauthorized()
     } else if (!error.config?.silent) {
-      // silent：探测类请求（服务健康检查等）不弹全局错误提示
+      // silent：探测类请求（系统健康检查等）不弹全局错误提示
       ElMessage.error(error.response?.data?.message || error.message || '网络异常，请稍后重试')
     }
     return Promise.reject(error)

@@ -1,6 +1,6 @@
 import request from '../request'
 
-/** 比赛服务（ai-oj-contest） */
+/** 比赛接口 */
 export function pageContests(params) {
   return request.get('/contest/page', { params })
 }

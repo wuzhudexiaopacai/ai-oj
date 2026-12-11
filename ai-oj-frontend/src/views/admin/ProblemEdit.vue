@@ -190,7 +190,7 @@
           <div class="section-title">
             <el-icon><Files /></el-icon>
             <span>评测用例</span>
-            <span class="section-tip">小数据直接填内容；大数据请先通过文件服务上传后填 objectKey</span>
+            <span class="section-tip">小数据直接填内容；大数据请先通过上传接口上传后填 objectKey</span>
           </div>
           <el-button type="primary" plain size="small" :icon="Plus" @click="addCase">添加用例</el-button>
         </template>

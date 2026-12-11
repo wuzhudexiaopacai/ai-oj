@@ -1,6 +1,6 @@
 import request from '../request'
 
-/** 题目服务（ai-oj-problem） */
+/** 题目接口 */
 export function pageProblems(params) {
   return request.get('/problem/page', { params })
 }

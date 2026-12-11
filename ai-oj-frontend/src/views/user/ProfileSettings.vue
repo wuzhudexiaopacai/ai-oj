@@ -124,7 +124,7 @@ function beforeAvatarUpload(file) {
   return true
 }
 
-/** 上传头像：先存文件服务，再把返回地址写入个人资料 */
+/** 上传头像：先上传文件，再把返回地址写入个人资料 */
 async function doUploadAvatar({ file }) {
   uploadingAvatar.value = true
   try {

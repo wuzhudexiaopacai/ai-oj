@@ -1,7 +1,7 @@
 import request from '../request'
 
 /**
- * AI 助手服务（ai-oj-ai）
+ * AI 助手接口
  * <p>
  * 后端契约：先 POST /ai/session 创建会话，再 GET /ai/chat/stream（SSE）流式对话。
  * EventSource 无法携带 Authorization 头，因此这里用 fetch + ReadableStream 读取流。
@@ -49,7 +49,7 @@ export async function streamChat({ sessionId, question, code, language, onToken,
     signal
   })
   if (!resp.ok || !resp.body) {
-    throw new Error(`AI 服务不可用（HTTP ${resp.status}）`)
+    throw new Error(`AI 助手不可用（HTTP ${resp.status}）`)
   }
   const reader = resp.body.getReader()
   const decoder = new TextDecoder()
