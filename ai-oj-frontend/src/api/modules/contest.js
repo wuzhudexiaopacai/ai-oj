@@ -15,8 +15,9 @@ export function getMyContests() {
 }
 
 export function registerContest(id, password) {
-  // 私有赛需携带比赛密码，公开赛不传
-  return request.post(`/contest/${id}/register`, null, { params: password ? { password } : {} })
+  // 密码必须放在请求体：后端 @RequestBody 读取，放 query 会导致私有赛必然报名失败，
+  // 且密码会进入访问日志/浏览器历史
+  return request.post(`/contest/${id}/register`, password ? { password } : {})
 }
 
 export function getContestRank(id, params) {
