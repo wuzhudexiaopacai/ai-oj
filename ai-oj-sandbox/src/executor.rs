@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tokio::fs;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uuid::Uuid;
 
 use crate::backend::{container_name, ExecRequest, RunLimits, SandboxBackend};
@@ -156,7 +156,16 @@ impl Executor {
             run_cmd = run_cmd,
             seq = seq
         );
-        let name = container_name(&self.config.container_prefix, task_id, &format!("case-{seq}"));
+        let name = container_name(
+            &self.config.container_prefix,
+            task_id,
+            &format!("case-{seq}"),
+        );
+        // 预创建输出文件为普通文件：任务目录对不可信程序可写，若上一个用例的程序
+        // 预先放置同名符号链接，容器内 `>` 重定向会跟随链接写入别处。
+        for suffix in ["out", "err", "time", "mem"] {
+            write_shared_file(&format!("{task_dir}/case_{seq}.{suffix}"), b"").await?;
+        }
 
         let start = Instant::now();
         let result = self
@@ -582,9 +591,21 @@ async fn ensure_shared_dir(path: &str) -> Result<(), SandboxError> {
     set_mode(path, 0o777).await
 }
 
-/// 写入任务文件并放开读写权限，保证子容器内的 nobody 用户可以读取/覆盖
+/// 写入任务文件并放开读写权限，保证子容器内的 nobody 用户可以读取/覆盖。
+/// 任务目录对不可信程序可写：先删除同名路径，避免被预先放置的符号链接把沙箱
+/// 服务（root）的写入重定向到链接目标；随后以 create_new 创建普通文件。
 async fn write_shared_file(path: &str, content: &[u8]) -> Result<(), SandboxError> {
-    fs::write(path, content).await?;
+    match fs::remove_file(path).await {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .await?;
+    file.write_all(content).await?;
     set_mode(path, 0o666).await
 }
 
