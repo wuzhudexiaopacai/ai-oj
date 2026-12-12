@@ -46,6 +46,14 @@
             <el-tabs v-model="leftTab">
               <el-tab-pane label="题目描述" name="desc">
                 <MarkdownView :content="problem.description" />
+                <template v-if="problem.inputDesc">
+                  <h3 class="sample-title">输入格式</h3>
+                  <MarkdownView :content="problem.inputDesc" />
+                </template>
+                <template v-if="problem.outputDesc">
+                  <h3 class="sample-title">输出格式</h3>
+                  <MarkdownView :content="problem.outputDesc" />
+                </template>
                 <template v-if="problem.samples?.length">
                   <h3 class="sample-title">示例</h3>
                   <div v-for="(s, i) in problem.samples" :key="i" class="sample">
