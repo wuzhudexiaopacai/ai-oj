@@ -9,6 +9,8 @@ import com.github.wuzhudexiaopacai.oj.contest.mapper.ContestMapper;
 import com.github.wuzhudexiaopacai.oj.contest.mapper.ContestProblemMapper;
 import com.github.wuzhudexiaopacai.oj.contest.mapper.ContestRegistrationMapper;
 import com.github.wuzhudexiaopacai.oj.contest.websocket.ContestWsPushService;
+import com.github.wuzhudexiaopacai.oj.problem.service.ProblemService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -53,8 +55,17 @@ class ContestServiceImplTest {
     @Mock
     private JudgeFeignClient judgeFeignClient;
 
+    @Mock
+    private ProblemService problemService;
+
     @InjectMocks
     private ContestServiceImpl contestService;
+
+    @BeforeEach
+    void setUp() {
+        // 默认按“已上架且公开”放行，个别用例覆盖为不可见
+        lenient().when(problemService.isPublicOnline(any())).thenReturn(true);
+    }
 
     @Test
     void bindProblemShouldGenerateDisplayIdFromCount() {
@@ -109,6 +120,16 @@ class ContestServiceImplTest {
 
         BizException ex = assertThrows(BizException.class, () -> contestService.bindProblem(1L, bindDTO()));
         assertEquals("题目已绑定到该比赛", ex.getMessage());
+        verify(contestProblemMapper, times(0)).insert(any(ContestProblem.class));
+    }
+
+    @Test
+    void bindProblemShouldRejectInvisibleProblem() {
+        when(contestMapper.selectById(1L)).thenReturn(contest());
+        when(problemService.isPublicOnline(100L)).thenReturn(false);
+
+        BizException ex = assertThrows(BizException.class, () -> contestService.bindProblem(1L, bindDTO()));
+        assertEquals("只能绑定已上架且公开的题目", ex.getMessage());
         verify(contestProblemMapper, times(0)).insert(any(ContestProblem.class));
     }
 

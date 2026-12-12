@@ -189,7 +189,7 @@
         <el-alert
           type="info"
           :closable="false"
-          title="赛中题号按添加顺序自动生成 A / B / C…"
+          title="仅可绑定已上架且公开的题目；赛中题号按添加顺序自动生成 A / B / C…"
           class="bind-tip"
         />
         <el-table ref="problemTableRef" :data="pagedContestProblems" v-loading="problemsLoading">
@@ -404,7 +404,10 @@ async function searchProblems(keyword) {
   problemSearching.value = true
   try {
     const data = await adminPageProblems({ pageNum: 1, pageSize: 20, keyword: keyword || undefined })
-    problemOptions.value = data.records || []
+    // 参赛者只能通过公共题目详情读题，下架/私有题绑定后会显示“题目不存在”，这里直接排除
+    problemOptions.value = (data.records || []).filter(
+      (p) => Number(p.status) === 1 && Number(p.auth) === 1
+    )
   } finally {
     problemSearching.value = false
   }

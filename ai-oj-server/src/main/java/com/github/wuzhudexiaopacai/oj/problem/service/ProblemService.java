@@ -87,6 +87,14 @@ public interface ProblemService {
     ProblemBriefDTO brief(Long problemId);
 
     /**
+     * 题目是否对普通用户可见（已上架且公开）
+     *
+     * @param problemId 题目 ID
+     * @return 可见返回 true；题目不存在、下架或私有返回 false
+     */
+    boolean isPublicOnline(Long problemId);
+
+    /**
      * 新增题目（题目+用例+语言模板+标签一体保存）
      *
      * @param saveDTO 保存入参

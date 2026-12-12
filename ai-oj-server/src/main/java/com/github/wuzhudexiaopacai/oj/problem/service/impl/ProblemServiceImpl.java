@@ -304,6 +304,17 @@ public class ProblemServiceImpl implements ProblemService {
     }
 
     @Override
+    public boolean isPublicOnline(Long problemId) {
+        if (problemId == null) {
+            return false;
+        }
+        Problem problem = problemMapper.selectById(problemId);
+        return problem != null
+                && Integer.valueOf(STATUS_ONLINE).equals(problem.getStatus())
+                && Integer.valueOf(AUTH_PUBLIC).equals(problem.getAuth());
+    }
+
+    @Override
     public String nextProblemKey(String prefix) {
         String p = StrUtil.isBlank(prefix) ? "A" : prefix.toUpperCase();
         Asserts.isTrue(KEY_PREFIX_PATTERN.matcher(p).matches(), "题号前缀需为 1-4 位字母");

@@ -28,6 +28,7 @@ import com.github.wuzhudexiaopacai.oj.contest.vo.ContestPageVO;
 import com.github.wuzhudexiaopacai.oj.contest.vo.ContestProblemVO;
 import com.github.wuzhudexiaopacai.oj.contest.vo.ContestTimeVO;
 import com.github.wuzhudexiaopacai.oj.contest.websocket.ContestWsPushService;
+import com.github.wuzhudexiaopacai.oj.problem.service.ProblemService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -122,6 +123,8 @@ public class ContestServiceImpl implements ContestService {
     private final ContestWsPushService wsPushService;
 
     private final JudgeFeignClient judgeFeignClient;
+
+    private final ProblemService problemService;
 
     @Override
     public PageResult<ContestPageVO> page(ContestPageQueryDTO query) {
@@ -360,6 +363,9 @@ public class ContestServiceImpl implements ContestService {
     public Long bindProblem(Long contestId, ContestProblemBindDTO bindDTO) {
         Contest contest = contestMapper.selectById(contestId);
         Asserts.notNull(contest, "比赛不存在");
+        // 参赛者通过公共题目详情接口读题：下架/私有题会被该接口拒绝，绑定后赛题页显示“题目不存在”
+        Asserts.isTrue(problemService.isPublicOnline(bindDTO.getProblemId()),
+                "只能绑定已上架且公开的题目");
         Long duplicate = contestProblemMapper.selectCount(new LambdaQueryWrapper<ContestProblem>()
                 .eq(ContestProblem::getContestId, contestId)
                 .eq(ContestProblem::getProblemId, bindDTO.getProblemId()));
