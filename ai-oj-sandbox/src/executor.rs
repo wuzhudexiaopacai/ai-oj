@@ -418,13 +418,9 @@ impl Executor {
                 case.input.as_bytes(),
             )
             .await?;
-            if req.spj.is_some() {
-                write_shared_file(
-                    &format!("{task_dir}/case_{}.expected", case.seq),
-                    case.expected_output.as_bytes(),
-                )
-                .await?;
-            }
+            // SPJ 期望输出只在 checker 运行前才落盘，且用户程序执行期间目录内不得存在，
+            // 否则被测程序可直接读取标准答案伪造通过。先清理上一轮可能残留的文件。
+            remove_shared_file(&format!("{task_dir}/case_{}.expected", case.seq)).await?;
 
             let name = container_name(
                 &self.config.container_prefix,
@@ -447,14 +443,25 @@ impl Executor {
             let final_status = match outcome.status {
                 Status::Accepted => match &req.spj {
                     Some(spj) => {
+                        // 用户程序已结束，此时才写入期望输出供 checker 读取
+                        write_shared_file(
+                            &format!("{task_dir}/case_{}.expected", case.seq),
+                            case.expected_output.as_bytes(),
+                        )
+                        .await?;
                         let spj_name = container_name(
                             &self.config.container_prefix,
                             task_id,
                             &format!("spj-{}", case.seq),
                         );
                         containers.push(spj_name.clone());
-                        self.run_spj(registry, task_id, case.seq, spj, &spj_name)
-                            .await?
+                        let spj_status = self
+                            .run_spj(registry, task_id, case.seq, spj, &spj_name)
+                            .await;
+                        // 判定后立即删除，避免后续用例的用户程序读到
+                        remove_shared_file(&format!("{task_dir}/case_{}.expected", case.seq))
+                            .await?;
+                        spj_status?
                     }
                     None => compare_output(&case.expected_output, &outcome.output),
                 },
@@ -579,6 +586,15 @@ async fn ensure_shared_dir(path: &str) -> Result<(), SandboxError> {
 async fn write_shared_file(path: &str, content: &[u8]) -> Result<(), SandboxError> {
     fs::write(path, content).await?;
     set_mode(path, 0o666).await
+}
+
+/// 删除任务文件；文件不存在视为成功
+async fn remove_shared_file(path: &str) -> Result<(), SandboxError> {
+    match fs::remove_file(path).await {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// 设置 POSIX 权限位；非 Unix 平台（本地单测）忽略
