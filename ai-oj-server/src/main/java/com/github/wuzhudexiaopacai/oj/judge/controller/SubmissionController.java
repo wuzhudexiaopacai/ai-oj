@@ -45,6 +45,8 @@ public class SubmissionController {
             @RequestParam(value = "pageSize", defaultValue = "10") long pageSize,
             @Parameter(description = "题目 ID，精确筛选", required = false, example = "1001")
             @RequestParam(value = "problemId", required = false) Long problemId,
+            @Parameter(description = "比赛 ID，精确筛选（赛内“我的提交”）", required = false, example = "1")
+            @RequestParam(value = "contestId", required = false) Long contestId,
             @Parameter(description = "判题状态精确筛选：0 排队中、1 编译中、2 评测中、3 答案正确、4 答案错误、5 运行超时、6 内存超限、7 运行错误、8 编译错误、9 格式错误、10 输出超限、11 系统错误",
                     required = false, example = "3")
             @RequestParam(value = "status", required = false) Integer status,
@@ -62,7 +64,7 @@ public class SubmissionController {
                     example = "2026-12-31 23:59:59")
             @RequestParam(value = "endTime", required = false)
             @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss") LocalDateTime endTime) {
-        return Result.ok(submissionService.page(pageNum, pageSize, problemId, status,
+        return Result.ok(submissionService.page(pageNum, pageSize, problemId, contestId, status,
                 language, keyword, startTime, endTime));
     }
 

@@ -79,7 +79,7 @@
                 </template>
               </el-tab-pane>
               <el-tab-pane label="我的提交" name="submissions">
-                <MySubmissions ref="submissionsRef" :problem-id="problem.id" />
+                <MySubmissions ref="submissionsRef" :problem-id="problem.id" :contest-id="contestId" />
               </el-tab-pane>
             </el-tabs>
           </template>

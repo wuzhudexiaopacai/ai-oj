@@ -169,7 +169,7 @@ class SubmissionServiceTest {
         brief.setTitle("两数之和");
         when(problemFeignClient.getBrief(100L)).thenReturn(Result.ok(brief));
 
-        PageResult<SubmissionPageVO> result = submissionService.page(1, 10, null, null, null, null, null, null);
+        PageResult<SubmissionPageVO> result = submissionService.page(1, 10, null, null, null, null, null, null, null);
 
         assertEquals(2, result.getRecords().size());
         assertEquals("A1001", result.getRecords().get(0).getProblemKey());
@@ -190,7 +190,7 @@ class SubmissionServiceTest {
         when(problemFeignClient.getBrief(200L)).thenThrow(new RuntimeException("题目服务不可用"));
 
         PageResult<SubmissionPageVO> result = assertDoesNotThrow(
-                () -> submissionService.page(1, 10, null, null, null, null, null, null));
+                () -> submissionService.page(1, 10, null, null, null, null, null, null, null));
 
         // 回填失败只降级，不影响分页主体
         assertEquals(1, result.getRecords().size());

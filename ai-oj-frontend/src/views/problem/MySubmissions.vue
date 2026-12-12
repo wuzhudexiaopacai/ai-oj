@@ -68,7 +68,9 @@ import SubmissionFilter from '@/components/SubmissionFilter.vue'
 import SubmissionDetailDrawer from '@/components/SubmissionDetailDrawer.vue'
 
 const props = defineProps({
-  problemId: { type: [Number, String], default: null }
+  problemId: { type: [Number, String], default: null },
+  // 赛内“我的提交”只展示本场提交，避免混入练习与其他比赛记录
+  contestId: { type: [Number, String], default: null }
 })
 
 const userStore = useUserStore()
@@ -102,6 +104,7 @@ async function load() {
   try {
     const params = { pageNum: pageNum.value, pageSize, ...filters.value }
     if (props.problemId) params.problemId = props.problemId
+    if (props.contestId) params.contestId = props.contestId
     const data = await pageSubmissions(params)
     list.value = data.records || []
     // 后端 Long 会序列化成字符串，el-pagination 的 total 必须是 number

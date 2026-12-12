@@ -99,6 +99,7 @@ public class SubmissionService {
      * @param pageNum   页码
      * @param pageSize  页大小
      * @param problemId 题目 ID（可选）
+     * @param contestId 比赛 ID（可选，赛内“我的提交”只看本场）
      * @param status    状态（可选）
      * @param language  编程语言（可选）
      * @param keyword   关键字（可选，匹配提交标识或题号/标题）
@@ -106,13 +107,14 @@ public class SubmissionService {
      * @param endTime   提交时间上界（可选）
      * @return 分页结果
      */
-    public PageResult<SubmissionPageVO> page(long pageNum, long pageSize, Long problemId, Integer status,
-                                             String language, String keyword,
+    public PageResult<SubmissionPageVO> page(long pageNum, long pageSize, Long problemId, Long contestId,
+                                             Integer status, String language, String keyword,
                                              LocalDateTime startTime, LocalDateTime endTime) {
         Long userId = SecurityUtils.requireLogin().getId();
         LambdaQueryWrapper<JudgeSubmission> wrapper = new LambdaQueryWrapper<JudgeSubmission>()
                 .eq(JudgeSubmission::getUserId, userId)
                 .eq(problemId != null, JudgeSubmission::getProblemId, problemId)
+                .eq(contestId != null, JudgeSubmission::getContestId, contestId)
                 .eq(status != null, JudgeSubmission::getStatus, status)
                 .eq(StringUtils.hasText(language), JudgeSubmission::getLanguage, language)
                 .ge(startTime != null, JudgeSubmission::getCreateTime, startTime)
