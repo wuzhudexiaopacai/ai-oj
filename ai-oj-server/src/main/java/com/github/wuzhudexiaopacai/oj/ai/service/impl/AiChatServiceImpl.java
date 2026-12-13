@@ -16,6 +16,7 @@ import com.github.wuzhudexiaopacai.oj.common.core.dto.LoginUser;
 import com.github.wuzhudexiaopacai.oj.common.core.exception.Asserts;
 import com.github.wuzhudexiaopacai.oj.common.core.result.Result;
 import com.github.wuzhudexiaopacai.oj.common.web.util.SecurityUtils;
+import com.github.wuzhudexiaopacai.oj.problem.service.ProblemService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RRateLimiter;
@@ -81,6 +82,8 @@ public class AiChatServiceImpl implements AiChatService {
     private final RedissonClient redissonClient;
 
     private final AiProperties aiProperties;
+
+    private final ProblemService problemService;
 
     @Override
     public SseEmitter streamChat(Long sessionId, String question, String code, String language) {
@@ -232,6 +235,10 @@ public class AiChatServiceImpl implements AiChatService {
     private String loadProblemContext(Long problemId) {
         if (problemId == null) {
             return "（未关联具体题目）";
+        }
+        // 历史会话可能关联了已下架/转私有的题目，每次提问都重新校验可见性（含缓存命中场景）
+        if (!problemService.isPublicOnline(problemId)) {
+            return "（题目不存在或无权访问）";
         }
         String cacheKey = RedisKeys.AI_PROBLEM_CONTEXT + problemId;
         Object cached = redisTemplate.opsForValue().get(cacheKey);

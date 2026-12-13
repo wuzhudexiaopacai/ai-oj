@@ -4,6 +4,7 @@ import com.github.wuzhudexiaopacai.oj.ai.entity.AiMessage;
 import com.github.wuzhudexiaopacai.oj.ai.mapper.AiMessageMapper;
 import com.github.wuzhudexiaopacai.oj.ai.mapper.AiSessionMapper;
 import com.github.wuzhudexiaopacai.oj.ai.strategy.AiSceneStrategyFactory;
+import com.github.wuzhudexiaopacai.oj.problem.service.ProblemService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -38,6 +39,9 @@ class AiSessionServiceImplTest {
 
     @Mock
     private RedisTemplate<String, Object> redisTemplate;
+
+    @Mock
+    private ProblemService problemService;
 
     @InjectMocks
     private AiSessionServiceImpl sessionService;

@@ -17,6 +17,7 @@ import com.github.wuzhudexiaopacai.oj.common.core.dto.LoginUser;
 import com.github.wuzhudexiaopacai.oj.common.core.exception.Asserts;
 import com.github.wuzhudexiaopacai.oj.common.web.result.PageResult;
 import com.github.wuzhudexiaopacai.oj.common.web.util.SecurityUtils;
+import com.github.wuzhudexiaopacai.oj.problem.service.ProblemService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -48,10 +49,16 @@ public class AiSessionServiceImpl implements AiSessionService {
 
     private final RedisTemplate<String, Object> redisTemplate;
 
+    private final ProblemService problemService;
+
     @Override
     public Long createSession(SessionCreateDTO dto) {
         LoginUser loginUser = SecurityUtils.requireLogin();
         Asserts.isTrue(strategyFactory.supports(dto.getScene()), "不支持的 AI 场景: " + dto.getScene());
+        // 关联题目时必须已上架且公开，避免通过 AI 上下文读取私有/下架题目
+        if (dto.getProblemId() != null) {
+            Asserts.isTrue(problemService.isPublicOnline(dto.getProblemId()), "题目不存在或无权访问");
+        }
 
         AiSession session = new AiSession();
         session.setUserId(loginUser.getId());
