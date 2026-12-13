@@ -202,12 +202,14 @@ public class UserServiceImpl implements UserService {
             update.setPassword(passwordEncoder.encode(request.getPassword()));
         }
         userMapper.updateById(update);
-        if (request.getRoleIds() != null) {
+        boolean rolesChanged = request.getRoleIds() != null;
+        if (rolesChanged) {
             replaceUserRoles(exist.getId(), request.getRoleIds());
         }
         evictUserCache(exist.getId());
-        // 禁用账号时立即失效其全部已签发令牌，避免封禁后仍可用至过期
-        if (Objects.equals(request.getStatus(), AuthConstants.STATUS_DISABLE)) {
+        // 禁用账号或角色变更时立即失效其全部已签发令牌：
+        // JWT 内嵌权限快照，旧令牌在过期前不会感知禁用/降权，必须强制重新登录
+        if (rolesChanged || Objects.equals(request.getStatus(), AuthConstants.STATUS_DISABLE)) {
             tokenSessionService.revokeAll(exist.getId());
         }
     }
@@ -231,6 +233,8 @@ public class UserServiceImpl implements UserService {
         Asserts.notNull(exist, "用户不存在");
         replaceUserRoles(request.getUserId(), request.getRoleIds());
         evictUserCache(request.getUserId());
+        // 角色变更后旧令牌携带的权限已过时，立即失效，要求用户重新登录
+        tokenSessionService.revokeAll(request.getUserId());
     }
 
     @Override

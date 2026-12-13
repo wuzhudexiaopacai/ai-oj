@@ -9,11 +9,13 @@ import com.github.wuzhudexiaopacai.oj.auth.dto.RoleSaveRequest;
 import com.github.wuzhudexiaopacai.oj.auth.entity.SysPermission;
 import com.github.wuzhudexiaopacai.oj.auth.entity.SysRole;
 import com.github.wuzhudexiaopacai.oj.auth.entity.SysRolePermission;
+import com.github.wuzhudexiaopacai.oj.auth.entity.SysUserRole;
 import com.github.wuzhudexiaopacai.oj.auth.mapper.SysPermissionMapper;
 import com.github.wuzhudexiaopacai.oj.auth.mapper.SysRoleMapper;
 import com.github.wuzhudexiaopacai.oj.auth.mapper.SysRolePermissionMapper;
 import com.github.wuzhudexiaopacai.oj.auth.mapper.SysUserRoleMapper;
 import com.github.wuzhudexiaopacai.oj.auth.service.RoleService;
+import com.github.wuzhudexiaopacai.oj.auth.service.TokenSessionService;
 import com.github.wuzhudexiaopacai.oj.auth.service.UserService;
 import com.github.wuzhudexiaopacai.oj.auth.vo.RoleVO;
 import com.github.wuzhudexiaopacai.oj.common.core.exception.Asserts;
@@ -43,6 +45,8 @@ public class RoleServiceImpl implements RoleService {
     private final SysPermissionMapper permissionMapper;
 
     private final UserService userService;
+
+    private final TokenSessionService tokenSessionService;
 
     @Override
     public PageResult<RoleVO> pageRoles(RolePageQueryRequest query) {
@@ -109,6 +113,8 @@ public class RoleServiceImpl implements RoleService {
         }
         // 角色状态/权限变更后，该角色下用户的缓存信息全部失效
         userService.evictUserCacheByRoleId(exist.getId());
+        // JWT 内嵌权限快照，旧令牌不会感知角色变更，须强制相关用户重新登录
+        revokeRoleTokens(exist.getId());
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -116,11 +122,28 @@ public class RoleServiceImpl implements RoleService {
     public void deleteRole(Long id) {
         SysRole exist = roleMapper.selectById(id);
         Asserts.notNull(exist, "角色不存在");
-        // 先失效受影响用户缓存，再清理关联
+        // 先失效受影响用户缓存并吊销旧令牌，再清理关联（关联删除后就查不到用户了）
         userService.evictUserCacheByRoleId(id);
+        revokeRoleTokens(id);
         roleMapper.deleteById(id);
         rolePermissionMapper.physicalDeleteByRoleId(id);
         userRoleMapper.physicalDeleteByRoleId(id);
+    }
+
+    /**
+     * 使角色下所有用户的已签发令牌失效
+     * <p>
+     * 角色权限/状态变更或删除角色后，旧 JWT 内的权限快照仍可在有效期内通过鉴权，
+     * 必须按用户吊销令牌，要求重新登录换取新权限。
+     *
+     * @param roleId 角色 ID
+     */
+    private void revokeRoleTokens(Long roleId) {
+        userRoleMapper.selectList(Wrappers.<SysUserRole>lambdaQuery().eq(SysUserRole::getRoleId, roleId))
+                .stream()
+                .map(SysUserRole::getUserId)
+                .distinct()
+                .forEach(tokenSessionService::revokeAll);
     }
 
     /**

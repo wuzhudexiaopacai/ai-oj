@@ -2,6 +2,7 @@ package com.github.wuzhudexiaopacai.oj.auth.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.github.wuzhudexiaopacai.oj.auth.constant.AuthConstants;
+import com.github.wuzhudexiaopacai.oj.auth.dto.AssignRolesRequest;
 import com.github.wuzhudexiaopacai.oj.auth.dto.UserAdminSaveRequest;
 import com.github.wuzhudexiaopacai.oj.auth.entity.SysUser;
 import com.github.wuzhudexiaopacai.oj.auth.mapper.SysPermissionMapper;
@@ -94,6 +95,33 @@ class UserServiceImplTest {
         userService.updateUser(request);
 
         verify(tokenSessionService, never()).revokeAll(1L);
+    }
+
+    @Test
+    void updateUserShouldRevokeAllTokensWhenRolesChanged() {
+        when(userMapper.selectById(1L)).thenReturn(user(AuthConstants.STATUS_ENABLE));
+        when(userMapper.selectCount(any(Wrapper.class))).thenReturn(0L);
+        UserAdminSaveRequest request = new UserAdminSaveRequest();
+        request.setId(1L);
+        request.setEmail("a@b.com");
+        request.setStatus(AuthConstants.STATUS_ENABLE);
+        request.setRoleIds(java.util.List.of());
+
+        userService.updateUser(request);
+
+        verify(tokenSessionService).revokeAll(1L);
+    }
+
+    @Test
+    void assignRolesShouldRevokeAllTokens() {
+        when(userMapper.selectById(1L)).thenReturn(user(AuthConstants.STATUS_ENABLE));
+
+        AssignRolesRequest request = new AssignRolesRequest();
+        request.setUserId(1L);
+        request.setRoleIds(java.util.List.of());
+        userService.assignRoles(request);
+
+        verify(tokenSessionService).revokeAll(1L);
     }
 
     @Test
