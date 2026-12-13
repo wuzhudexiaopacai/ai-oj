@@ -355,6 +355,15 @@ public class SubmissionService {
     }
 
     /**
+     * 全站提交总数（管理端总览统计，不限用户）
+     *
+     * @return 提交记录总数（逻辑删除的记录不计入）
+     */
+    public long countAll() {
+        return judgeSubmissionMapper.selectCount(null);
+    }
+
+    /**
      * 当前用户的题目做题状态（题库列表标记用）
      *
      * @return 已通过 / 提交过 的题目 ID

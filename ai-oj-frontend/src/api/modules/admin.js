@@ -7,20 +7,23 @@ import request from '../request'
 
 // ==================== 总览 ====================
 
-/** Dashboard 统计：聚合各模块分页接口的 total（避免新增后端接口） */
+/**
+ * Dashboard 统计：管理端口径（用户/题目含下架与私有，提交为全站总数）
+ * 注意不能用前台 /problem/page 与 /submission/page：前者只含上架公开题，后者只统计当前用户
+ */
 export async function fetchDashboardStats() {
   // allSettled + silent：单个接口不可用不应导致整页统计失败或弹出错误提示
-  const [userPage, problemPage, submissionPage, contestPage] = await Promise.allSettled([
+  const [userPage, problemPage, submissionCount, contestPage] = await Promise.allSettled([
     request.get('/admin/user/page', { params: { pageNum: 1, pageSize: 1 }, silent: true }),
-    request.get('/problem/page', { params: { pageNum: 1, pageSize: 1 }, silent: true }),
-    request.get('/submission/page', { params: { pageNum: 1, pageSize: 1 }, silent: true }),
+    request.get('/admin/problem/page', { params: { pageNum: 1, pageSize: 1 }, silent: true }),
+    request.get('/admin/submission/count', { silent: true }),
     request.get('/contest/page', { params: { pageNum: 1, pageSize: 1 }, silent: true })
   ])
-  const total = (r) => (r.status === 'fulfilled' ? r.value?.total || 0 : 0)
+  const total = (r) => (r.status === 'fulfilled' ? Number(r.value?.total || 0) : 0)
   return {
     userTotal: total(userPage),
     problemTotal: total(problemPage),
-    submissionTotal: total(submissionPage),
+    submissionTotal: submissionCount.status === 'fulfilled' ? Number(submissionCount.value || 0) : 0,
     contestTotal: total(contestPage)
   }
 }
