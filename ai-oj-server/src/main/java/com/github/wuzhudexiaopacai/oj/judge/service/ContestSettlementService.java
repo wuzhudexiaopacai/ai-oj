@@ -1,32 +1,32 @@
-package com.github.wuzhudexiaopacai.oj.judge.mq;
+package com.github.wuzhudexiaopacai.oj.judge.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.github.wuzhudexiaopacai.oj.api.dto.ContestRecordDTO;
 import com.github.wuzhudexiaopacai.oj.common.core.constant.RedisKeys;
-import com.github.wuzhudexiaopacai.oj.contest.dto.ContestEventMessage;
 import com.github.wuzhudexiaopacai.oj.judge.entity.ContestRecord;
 import com.github.wuzhudexiaopacai.oj.judge.mapper.ContestRecordMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.scheduling.annotation.Async;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
 /**
- * 比赛事件消费者：比赛结束时按赛制排序回写 rank_snapshot
+ * 比赛成绩结算服务：按赛制排序回写 rank_snapshot，并写入封榜快照
+ * <p>
+ * 由比赛状态扫描任务在结束宽限期后调用；结算可重复执行（重算名次并覆盖快照），
+ * 因此进程重启或结算失败后都能由下一轮扫描自动补偿。
  *
  * @author wuzhudexiaopacai
  * @since 1.0
  */
 @Slf4j
-@Component
+@Service
 @RequiredArgsConstructor
-public class ContestEventConsumer {
+public class ContestSettlementService {
 
     private final ContestRecordMapper contestRecordMapper;
 
@@ -35,20 +35,23 @@ public class ContestEventConsumer {
      */
     private final RedisTemplate<String, Object> redisTemplate;
 
-    @Async
-    @EventListener
-    public void onMessage(ContestEventMessage message) {
-        if (!"end".equals(message.getEventType()) || message.getContestId() == null) {
-            return;
-        }
-        Long contestId = message.getContestId();
-        // contestType：0 ACM 1 OI（judge 服务无法查 contest 库，由比赛服务发消息时携带）
-        boolean isOi = message.getContestType() != null && message.getContestType() == 1;
-        log.info("比赛 {} 结束，开始结算 rank_snapshot，赛制={}", contestId, isOi ? "OI" : "ACM");
+    /**
+     * 结算指定比赛的名次
+     * <p>
+     * 无成绩记录时视为结算完成（无可排名成绩），调用方可标记已结算。
+     *
+     * @param contestId   比赛 ID
+     * @param contestType 赛制：0 ACM 1 OI
+     */
+    public void settle(Long contestId, Integer contestType) {
+        // contestType：0 ACM 1 OI（结算侧无法查 contest 库，由调用方传入）
+        boolean isOi = contestType != null && contestType == 1;
+        log.info("比赛 {} 开始结算 rank_snapshot，赛制={}", contestId, isOi ? "OI" : "ACM");
 
         List<ContestRecord> records = contestRecordMapper.selectList(
                 new LambdaQueryWrapper<ContestRecord>().eq(ContestRecord::getContestId, contestId));
         if (records.isEmpty()) {
+            log.info("比赛 {} 无成绩记录，跳过结算", contestId);
             return;
         }
 
@@ -113,5 +116,4 @@ public class ContestEventConsumer {
     private long nvl(Long value) {
         return value == null ? 0L : value;
     }
-
 }

@@ -22,6 +22,7 @@ CREATE TABLE contest (
     creator_id     BIGINT       NOT NULL COMMENT '创建者',
     password       VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '私有赛密码（空为公开）',
     auth           TINYINT      NOT NULL DEFAULT 1 COMMENT '1公开 2私有',
+    settled        TINYINT      NOT NULL DEFAULT 0 COMMENT '结算状态：0未结算 1已结算',
     version        INT          NOT NULL DEFAULT 0 COMMENT '乐观锁',
     create_time    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     update_time    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -30,6 +31,7 @@ CREATE TABLE contest (
     deleted        TINYINT      NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     KEY idx_status_time (status, start_time),
+    KEY idx_status_end (status, end_time),
     KEY idx_start_time (start_time)
 ) ENGINE = InnoDB COMMENT '比赛表';
 

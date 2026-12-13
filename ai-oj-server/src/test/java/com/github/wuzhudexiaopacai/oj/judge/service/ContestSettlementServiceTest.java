@@ -1,6 +1,5 @@
-package com.github.wuzhudexiaopacai.oj.judge.mq;
+package com.github.wuzhudexiaopacai.oj.judge.service;
 
-import com.github.wuzhudexiaopacai.oj.contest.dto.ContestEventMessage;
 import com.github.wuzhudexiaopacai.oj.judge.entity.ContestRecord;
 import com.github.wuzhudexiaopacai.oj.judge.mapper.ContestRecordMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +30,7 @@ import static org.mockito.Mockito.when;
  * @since 1.0
  */
 @ExtendWith(MockitoExtension.class)
-class ContestEventConsumerTest {
+class ContestSettlementServiceTest {
 
     @Mock
     private ContestRecordMapper contestRecordMapper;
@@ -42,11 +41,11 @@ class ContestEventConsumerTest {
     @Mock
     private ValueOperations<String, Object> valueOperations;
 
-    private ContestEventConsumer consumer;
+    private ContestSettlementService settlementService;
 
     @BeforeEach
     void setUp() {
-        consumer = new ContestEventConsumer(contestRecordMapper, redisTemplate);
+        settlementService = new ContestSettlementService(contestRecordMapper, redisTemplate);
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
     }
 
@@ -58,7 +57,7 @@ class ContestEventConsumerTest {
                 recordOf(3L, 1, 50L, 100));
         when(contestRecordMapper.selectList(any())).thenReturn(records);
 
-        consumer.onMessage(messageOf(0));
+        settlementService.settle(1L, 0);
 
         assertEquals(List.of(1, 1, 3), settledRanks());
     }
@@ -72,7 +71,7 @@ class ContestEventConsumerTest {
                 recordOf(3L, 3, 0L, 90));
         when(contestRecordMapper.selectList(any())).thenReturn(records);
 
-        consumer.onMessage(messageOf(1));
+        settlementService.settle(1L, 1);
 
         assertEquals(List.of(1, 1, 3), settledRanks());
     }
@@ -81,13 +80,22 @@ class ContestEventConsumerTest {
     void snapshotShouldBeWrittenAsMutableList() {
         when(contestRecordMapper.selectList(any())).thenReturn(List.of(recordOf(1L, 2, 100L, 200)));
 
-        consumer.onMessage(messageOf(0));
+        settlementService.settle(1L, 0);
 
         // 必须写入可变集合：不可变 List 经 GenericJackson2JsonRedisSerializer 序列化后缺少类型信息，读取会失败
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(valueOperations).set(eq("contest:rank:1"), captor.capture());
         assertInstanceOf(ArrayList.class, captor.getValue());
         assertEquals(1, ((List<?>) captor.getValue()).size());
+    }
+
+    @Test
+    void emptyContestShouldNotWriteSnapshot() {
+        when(contestRecordMapper.selectList(any())).thenReturn(List.of());
+
+        settlementService.settle(1L, 0);
+
+        verify(redisTemplate, times(0)).opsForValue();
     }
 
     private List<Integer> settledRanks() {
@@ -106,13 +114,5 @@ class ContestEventConsumerTest {
         record.setPenaltySeconds(penaltySeconds);
         record.setTotalScore(totalScore);
         return record;
-    }
-
-    private ContestEventMessage messageOf(int contestType) {
-        ContestEventMessage message = new ContestEventMessage();
-        message.setEventType("end");
-        message.setContestId(1L);
-        message.setContestType(contestType);
-        return message;
     }
 }

@@ -3,7 +3,6 @@ package com.github.wuzhudexiaopacai.oj.contest.task;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.github.wuzhudexiaopacai.oj.common.core.enums.ContestStatusEnum;
-import com.github.wuzhudexiaopacai.oj.contest.dto.ContestEventMessage;
 import com.github.wuzhudexiaopacai.oj.contest.entity.Contest;
 import com.github.wuzhudexiaopacai.oj.contest.mapper.ContestMapper;
 import com.github.wuzhudexiaopacai.oj.contest.service.ContestRankService;
@@ -11,24 +10,22 @@ import com.github.wuzhudexiaopacai.oj.contest.service.ContestService;
 import com.github.wuzhudexiaopacai.oj.contest.service.impl.ContestServiceImpl;
 import com.github.wuzhudexiaopacai.oj.contest.vo.ContestTimeVO;
 import com.github.wuzhudexiaopacai.oj.contest.websocket.ContestWsPushService;
-import com.github.wuzhudexiaopacai.oj.server.LocalDelayScheduler;
+import com.github.wuzhudexiaopacai.oj.judge.service.ContestSettlementService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 比赛状态机扫描任务：驱动 SCHEDULED→RUNNING→ENDED 迁移，
- * 迁移成功后发布进程内比赛事件（start|end）
+ * 并在结束宽限期后结算榜单（contest.settled 落库，失败/重启自动补结算）
  * <p>
  * 多实例部署时通过 Redisson 分布式锁（看门狗自动续期）保证同一时刻仅一个实例执行扫描；
  * 状态更新使用 MyBatis-Plus 乐观锁，更新失败说明已被并发迁移/修改，直接跳过。
@@ -52,19 +49,22 @@ public class ContestStatusScanTask {
     private static final int SCAN_BATCH_LIMIT = 100;
 
     /**
-     * 事件类型：结束（仅结束事件需要广播，判题服务据此结算榜单；开赛只做状态迁移与 WebSocket 推送）
+     * 结算状态：未结算（contest.settled）
      */
-    private static final String EVENT_END = "end";
+    private static final int SETTLED_NO = 0;
+
+    /**
+     * 结算状态：已结算
+     */
+    private static final int SETTLED_YES = 1;
 
     private final ContestMapper contestMapper;
 
     private final RedissonClient redissonClient;
 
-    private final ApplicationEventPublisher eventPublisher;
-
-    private final LocalDelayScheduler localDelayScheduler;
-
     private final RedisTemplate<String, Object> redisTemplate;
+
+    private final ContestSettlementService contestSettlementService;
 
     private final ContestService contestService;
 
@@ -73,8 +73,8 @@ public class ContestStatusScanTask {
     private final ContestWsPushService wsPushService;
 
     /**
-     * 结算宽限期（秒）：比赛结束后延迟投递 end 事件，让截止前已提交但仍在排队/判题的提交先落库，
-     * 避免最终榜单漏掉这些成绩；0 表示不延迟
+     * 结算宽限期（秒）：比赛结束后等待该时长再结算，让截止前已提交但仍在排队/判题的提交先落库，
+     * 避免最终榜单漏掉这些成绩；0 表示结束后立即结算
      */
     @Value("${ai-oj.contest.settle-grace-seconds:300}")
     private long settleGraceSeconds;
@@ -91,12 +91,14 @@ public class ContestStatusScanTask {
         }
         try {
             LocalDateTime now = LocalDateTime.now();
-            // 先迁移开赛（SCHEDULED→RUNNING），再迁移结束（RUNNING→ENDED），保证超短比赛两个事件按序发出
-            // 开赛无下游消费者，只做状态迁移与 WebSocket 推送；结束需要广播给判题服务结算榜单
+            // 先迁移开赛（SCHEDULED→RUNNING），再迁移结束（RUNNING→ENDED），保证超短比赛两个状态按序生效
+            // 状态迁移只做落库与 WebSocket 推送；榜单结算由下方独立步骤按宽限期扫描驱动
             migrate(now, ContestStatusEnum.SCHEDULED, ContestStatusEnum.RUNNING,
-                    Contest::getStartTime, null);
+                    Contest::getStartTime);
             migrate(now, ContestStatusEnum.RUNNING, ContestStatusEnum.ENDED,
-                    Contest::getEndTime, EVENT_END);
+                    Contest::getEndTime);
+            // 结算结束满宽限期的比赛：结算状态落库，进程重启/上次失败都能在后续周期自动补结算
+            settleEndedContests(now);
             // 到达封榜时间的进行中比赛冻结一次榜单：封榜快照缺失时排行榜会降级为实时榜，普通用户仍能看到最新结果
             snapshotSealedContests(now);
         } finally {
@@ -113,10 +115,9 @@ public class ContestStatusScanTask {
      * @param from       源状态
      * @param to         目标状态
      * @param timeGetter 触发时间字段（start_time / end_time）
-     * @param eventType  迁移成功后广播的事件类型；为 null 表示不广播（开赛只推送 WebSocket）
      */
     private void migrate(LocalDateTime now, ContestStatusEnum from, ContestStatusEnum to,
-                         SFunction<Contest, LocalDateTime> timeGetter, String eventType) {
+                         SFunction<Contest, LocalDateTime> timeGetter) {
         List<Contest> contests = contestMapper.selectList(new LambdaQueryWrapper<Contest>()
                 .eq(Contest::getStatus, from.name())
                 .le(timeGetter, now)
@@ -140,8 +141,37 @@ public class ContestStatusScanTask {
             if (snapshot != null) {
                 wsPushService.publish(snapshot);
             }
-            if (eventType != null) {
-                sendContestEvent(eventType, contest);
+        }
+    }
+
+    /**
+     * 结算已结束且已过宽限期的比赛
+     * <p>
+     * 用 contest.settled 标记结算状态而不是进程内延时事件：进程重启、实例切换或上一轮结算失败后，
+     * 后续扫描周期仍能自动补结算；结算逻辑本身幂等（重算名次并覆盖快照）。
+     *
+     * @param now 当前时间
+     */
+    private void settleEndedContests(LocalDateTime now) {
+        LocalDateTime threshold = now.minusSeconds(Math.max(settleGraceSeconds, 0));
+        List<Contest> contests = contestMapper.selectList(new LambdaQueryWrapper<Contest>()
+                .eq(Contest::getStatus, ContestStatusEnum.ENDED.name())
+                .eq(Contest::getSettled, SETTLED_NO)
+                .le(Contest::getEndTime, threshold)
+                .orderByAsc(Contest::getId)
+                .last("LIMIT " + SCAN_BATCH_LIMIT));
+        for (Contest contest : contests) {
+            try {
+                contestSettlementService.settle(contest.getId(), contest.getType());
+                Contest update = new Contest();
+                update.setId(contest.getId());
+                update.setSettled(SETTLED_YES);
+                // 乐观锁：携带扫描时读到的版本号，避免覆盖并发修改；失败则下轮重试（重结算幂等）
+                update.setVersion(contest.getVersion());
+                contestMapper.updateById(update);
+            } catch (Exception e) {
+                // 结算失败保持未结算，下一轮扫描自动重试
+                log.error("比赛结算失败，等待重试 contestId={}", contest.getId(), e);
             }
         }
     }
@@ -165,27 +195,6 @@ public class ContestStatusScanTask {
                 // 单个比赛结算失败不影响其他比赛与本轮状态扫描
                 log.error("封榜快照写入失败 contestId={}", contest.getId(), e);
             }
-        }
-    }
-
-    /**
-     * 发布比赛事件；结束事件延迟投递，给在途判题留出落库时间。
-     */
-    private void sendContestEvent(String eventType, Contest contest) {
-        ContestEventMessage message = new ContestEventMessage();
-        message.setEventType(eventType);
-        message.setContestId(contest.getId());
-        message.setContestType(contest.getType());
-        message.setTimestamp(System.currentTimeMillis());
-        try {
-            if (EVENT_END.equals(eventType) && settleGraceSeconds > 0) {
-                localDelayScheduler.publishLater(message, settleGraceSeconds, TimeUnit.SECONDS);
-            } else {
-                eventPublisher.publishEvent(message);
-            }
-        } catch (Exception e) {
-            // 事件发布失败不阻断状态迁移（状态已落库，保留错误日志供补偿）
-            log.error("比赛事件发布失败 contestId={} eventType={}", contest.getId(), eventType, e);
         }
     }
 }

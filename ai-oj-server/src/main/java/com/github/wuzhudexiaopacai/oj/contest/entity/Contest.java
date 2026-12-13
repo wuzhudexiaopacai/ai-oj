@@ -70,6 +70,11 @@ public class Contest extends BaseEntity {
     private Integer auth;
 
     /**
+     * 结算状态：0未结算 1已结算（结束宽限期后由扫描任务结算并标记，失败自动重试）
+     */
+    private Integer settled;
+
+    /**
      * 乐观锁版本
      */
     @Version
