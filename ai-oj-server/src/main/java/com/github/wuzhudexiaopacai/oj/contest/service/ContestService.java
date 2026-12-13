@@ -8,6 +8,7 @@ import com.github.wuzhudexiaopacai.oj.contest.dto.ContestSaveDTO;
 import com.github.wuzhudexiaopacai.oj.contest.vo.ContestDetailVO;
 import com.github.wuzhudexiaopacai.oj.contest.vo.ContestPageVO;
 import com.github.wuzhudexiaopacai.oj.contest.vo.ContestTimeVO;
+import com.github.wuzhudexiaopacai.oj.problem.vo.ProblemDetailVO;
 
 import java.util.List;
 
@@ -41,6 +42,18 @@ public interface ContestService {
      * @return 详情
      */
     ContestDetailVO detail(Long id);
+
+    /**
+     * 比赛题目详情（比赛页做题入口）
+     *
+     * <p>校验题目确实绑定在该比赛下；比赛开始前拒绝访问，私有赛还需先报名；
+     * 管理员不受可见性限制。避免未开赛时绕过比赛详情通过公开题目接口提前读题。</p>
+     *
+     * @param contestId 比赛 ID
+     * @param problemId 题目 ID
+     * @return 题目详情
+     */
+    ProblemDetailVO problemDetail(Long contestId, Long problemId);
 
     /**
      * 创建比赛（默认状态 SCHEDULED，创建者为当前登录用户）

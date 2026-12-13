@@ -11,6 +11,7 @@ import com.github.wuzhudexiaopacai.oj.contest.service.ContestService;
 import com.github.wuzhudexiaopacai.oj.contest.vo.ContestDetailVO;
 import com.github.wuzhudexiaopacai.oj.contest.vo.ContestPageVO;
 import com.github.wuzhudexiaopacai.oj.contest.vo.ContestRankVO;
+import com.github.wuzhudexiaopacai.oj.problem.vo.ProblemDetailVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -62,6 +63,14 @@ public class ContestController {
     public Result<ContestDetailVO> detail(
             @Parameter(description = "比赛 ID", required = true, example = "1") @PathVariable("id") Long id) {
         return Result.ok(contestService.detail(id));
+    }
+
+    @Operation(summary = "比赛题目详情", description = "按比赛上下文查询题目详情，供比赛做题页使用。校验题目已绑定在该比赛下；比赛开始前拒绝访问（提示「比赛尚未开始」），私有赛需先报名；管理员不受可见性限制。")
+    @GetMapping("/{id}/problem/{problemId}")
+    public Result<ProblemDetailVO> problemDetail(
+            @Parameter(description = "比赛 ID", required = true, example = "1") @PathVariable("id") Long id,
+            @Parameter(description = "题目 ID", required = true, example = "1") @PathVariable("problemId") Long problemId) {
+        return Result.ok(contestService.problemDetail(id, problemId));
     }
 
     @Operation(summary = "报名比赛（私有赛需携带密码）", description = "当前登录用户报名指定比赛，仅 SCHEDULED（未开始）与 RUNNING（进行中）状态可报名。接口带幂等保护，重复报名会被拦截；私有赛必须携带正确密码。报名成功后会同步初始化判题侧比赛成绩记录，初始化失败则整体回滚。")

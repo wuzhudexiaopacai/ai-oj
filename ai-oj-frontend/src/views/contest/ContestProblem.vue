@@ -83,7 +83,7 @@
               </el-tab-pane>
             </el-tabs>
           </template>
-          <el-empty v-else-if="!loading" description="题目不存在" />
+          <el-empty v-else-if="!loading" :description="loadError || '题目不存在'" />
         </div>
       </div>
 
@@ -131,8 +131,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import dayjs from 'dayjs'
-import { getProblemDetail } from '@/api/modules/problem'
-import { getContestDetail } from '@/api/modules/contest'
+import { getContestDetail, getContestProblem } from '@/api/modules/contest'
 import { submitCode, getSubmission } from '@/api/modules/judge'
 import { LANGUAGES, CODE_TEMPLATES, languageOf, NON_TERMINAL_STATUS } from '@/utils/oj'
 import { uuid } from '@/utils/uuid'
@@ -154,6 +153,8 @@ const problemId = computed(() => String(route.params.problemId || ''))
 
 const loading = ref(false)
 const problem = ref(null)
+/** 题目加载失败原因（未开赛 / 私有赛未报名 / 不属于该比赛） */
+const loadError = ref('')
 const contest = ref(null)
 /** 当前用户是否已报名（未登录恒为 false） */
 const registered = ref(false)
@@ -304,10 +305,13 @@ async function loadContest() {
 
 async function loadProblem() {
   loading.value = true
+  loadError.value = ''
   try {
-    problem.value = await getProblemDetail(problemId.value)
-  } catch {
+    // 走比赛上下文接口：未开赛/私有赛未报名时后端拒绝下发题面
+    problem.value = await getContestProblem(contestId.value, problemId.value)
+  } catch (e) {
     problem.value = null
+    loadError.value = e?.message || '题目加载失败'
   } finally {
     loading.value = false
   }

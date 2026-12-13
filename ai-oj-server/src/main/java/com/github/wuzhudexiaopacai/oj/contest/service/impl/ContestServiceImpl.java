@@ -29,6 +29,7 @@ import com.github.wuzhudexiaopacai.oj.contest.vo.ContestProblemVO;
 import com.github.wuzhudexiaopacai.oj.contest.vo.ContestTimeVO;
 import com.github.wuzhudexiaopacai.oj.contest.websocket.ContestWsPushService;
 import com.github.wuzhudexiaopacai.oj.problem.service.ProblemService;
+import com.github.wuzhudexiaopacai.oj.problem.vo.ProblemDetailVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -196,6 +197,29 @@ public class ContestServiceImpl implements ContestService {
         // 比赛题目做题状态同样与用户相关，按 contestId 独立计算后实时补全
         fillProblemStatus(id, detailVO);
         return detailVO;
+    }
+
+    @Override
+    public ProblemDetailVO problemDetail(Long contestId, Long problemId) {
+        Contest contest = contestMapper.selectById(contestId);
+        Asserts.notNull(contest, "比赛不存在");
+        Long bound = contestProblemMapper.selectCount(new LambdaQueryWrapper<ContestProblem>()
+                .eq(ContestProblem::getContestId, contestId)
+                .eq(ContestProblem::getProblemId, problemId));
+        Asserts.isTrue(bound != null && bound > 0, "该题目不属于本场比赛");
+        if (!isContestAdmin()) {
+            // 开始前一律不可读题，避免直接访问做题 URL 绕过比赛详情的题目隐藏
+            Asserts.isTrue(contest.getStartTime() == null || !LocalDateTime.now().isBefore(contest.getStartTime()),
+                    "比赛尚未开始，暂不能查看题目");
+            if (Integer.valueOf(AUTH_PRIVATE).equals(contest.getAuth())) {
+                Long registered = contestRegistrationMapper.selectCount(new LambdaQueryWrapper<ContestRegistration>()
+                        .eq(ContestRegistration::getContestId, contestId)
+                        .eq(ContestRegistration::getUserId, SecurityUtils.requireLogin().getId())
+                        .eq(ContestRegistration::getStatus, 1));
+                Asserts.isTrue(registered != null && registered > 0, "请先输入密码报名后查看题目");
+            }
+        }
+        return problemService.detail(String.valueOf(problemId));
     }
 
     /**

@@ -9,6 +9,11 @@ export function getContestDetail(id) {
   return request.get(`/contest/${id}`)
 }
 
+/** 比赛题目详情：后端按比赛校验可见性（未开赛/私有赛未报名会被拒绝），silent 由页面展示空状态 */
+export function getContestProblem(contestId, problemId) {
+  return request.get(`/contest/${contestId}/problem/${problemId}`, { silent: true })
+}
+
 /** 我报名的比赛（个人中心「我的比赛」） */
 export function getMyContests() {
   return request.get('/contest/mine')
