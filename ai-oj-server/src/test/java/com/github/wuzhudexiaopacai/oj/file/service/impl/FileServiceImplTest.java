@@ -121,22 +121,22 @@ class FileServiceImplTest {
     }
 
     @Test
-    void initShouldCreateOwnRecordWhenOtherUserAlreadyUploadedSameMd5() {
+    void initShouldNotReuseOtherUsersCompletedRecord() {
         login(2L, List.of("USER"));
-        FileRecord otherCompleted = completedRecord(5L, 1L);
-        when(fileRecordMapper.selectOne(any())).thenReturn(null, otherCompleted);
-        when(localFileStorage.exists(otherCompleted.getObjectName())).thenReturn(true);
+        // 当前用户没有自己的记录：不得复用他人的已完成记录（否则知道 MD5 即可下载他人文件）
+        when(fileRecordMapper.selectOne(any())).thenReturn(null);
+        when(fileUploadProperties.getChunkExpireMinutes()).thenReturn(30L);
+        when(fileUploadProperties.getCleanDelaySeconds()).thenReturn(600L);
 
         UploadInitVO vo = fileService.initUpload(requestOf());
 
-        assertTrue(vo.getUploaded());
+        assertFalse(vo.getUploaded());
         ArgumentCaptor<FileRecord> captor = ArgumentCaptor.forClass(FileRecord.class);
         verify(fileRecordMapper).insert(captor.capture());
         FileRecord created = captor.getValue();
         assertEquals(2L, created.getUploaderId());
-        assertEquals(FileServiceImpl.STATUS_COMPLETED, created.getStatus());
-        assertEquals(otherCompleted.getObjectName(), created.getObjectName());
-        assertEquals("local", created.getBucket());
+        assertEquals(FileServiceImpl.STATUS_UPLOADING, created.getStatus());
+        assertEquals("", created.getObjectName());
         assertEquals(MD5, created.getMd5());
     }
 

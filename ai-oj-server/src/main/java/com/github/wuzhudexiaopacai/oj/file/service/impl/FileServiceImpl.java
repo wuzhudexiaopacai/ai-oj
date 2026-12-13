@@ -157,43 +157,8 @@ public class FileServiceImpl implements FileService {
                     .build();
         }
 
-        // 跨用户秒传：其他用户已上传过相同内容（同 md5），复用本地文件为当前用户建一条独立记录，
-        // 既避免重复占用存储，也保证下载时 uploader 校验能通过（否则直接返回他人 fileId 会导致 403）
-        FileRecord reusable = selectCompletedByMd5(md5);
-        if (reusable != null && objectExists(reusable.getObjectName())) {
-            FileRecord copy = new FileRecord();
-            copy.setMd5(md5);
-            copy.setFileName(request.getFileName());
-            copy.setObjectName(reusable.getObjectName());
-            copy.setBucket(LOCAL_BUCKET);
-            copy.setFileSize(request.getSize());
-            copy.setContentType(reusable.getContentType() == null ? "" : reusable.getContentType());
-            copy.setChunkTotal(request.getChunkTotal());
-            copy.setChunkDone(request.getChunkTotal());
-            copy.setUploadId(COMPOSE_UPLOAD_ID);
-            copy.setBizType(StrUtil.blankToDefault(request.getBizType(), "common"));
-            copy.setUploaderId(uploaderId);
-            copy.setStatus(STATUS_COMPLETED);
-            try {
-                fileRecordMapper.insert(copy);
-                return UploadInitVO.builder()
-                        .fileId(copy.getId())
-                        .uploaded(true)
-                        .uploadedChunks(List.of())
-                        .chunkSize(fileUploadProperties.getChunkSize())
-                        .build();
-            } catch (DuplicateKeyException e) {
-                // 并发初始化：唯一键兜底，回读本人记录返回
-                FileRecord concurrent = selectByMd5AndUploader(md5, uploaderId);
-                Asserts.notNull(concurrent, "文件记录初始化冲突，请重试");
-                return UploadInitVO.builder()
-                        .fileId(concurrent.getId())
-                        .uploaded(Integer.valueOf(STATUS_COMPLETED).equals(concurrent.getStatus()))
-                        .uploadedChunks(uploadedChunks(md5))
-                        .chunkSize(fileUploadProperties.getChunkSize())
-                        .build();
-            }
-        }
+        // 注意：不做跨用户秒传。按他人已完成的同 MD5 记录复用对象，会让任何知道 MD5 的用户
+        // 拿到指向他人文件的记录并通过下载校验（MD5 可被枚举/泄露），因此同内容仅当前用户自己的记录可秒传。
 
         // 全新上传：落库 + Redis 上下文 + 延时清理消息
         FileRecord record = new FileRecord();
@@ -483,19 +448,6 @@ public class FileServiceImpl implements FileService {
     }
 
     /**
-     * 查询任一用户已完成的同 MD5 记录（跨用户秒传复用本地文件，避免重复存储）
-     *
-     * @param md5 文件 MD5
-     * @return 已完成记录（不存在返回 null）
-     */
-    private FileRecord selectCompletedByMd5(String md5) {
-        return fileRecordMapper.selectOne(new LambdaQueryWrapper<FileRecord>()
-                .eq(FileRecord::getMd5, md5)
-                .eq(FileRecord::getStatus, STATUS_COMPLETED)
-                .last("limit 1"));
-    }
-
-    /**
      * 初始化参数自洽校验：文件大小有上限，分片总数必须与分片大小匹配
      * <p>
      * 分片大小由服务端下发（UploadInitVO.chunkSize），因此 chunkTotal 必须严格等于
@@ -515,21 +467,6 @@ public class FileServiceImpl implements FileService {
         long expectedChunkTotal = (size + chunkSize - 1) / chunkSize;
         Asserts.isTrue(expectedChunkTotal == request.getChunkTotal(),
                 "分片总数与文件大小不匹配，按分片大小 " + chunkSize + " 字节应为 " + expectedChunkTotal + " 片");
-    }
-
-    /**
-     * 本地文件是否存在（跨用户秒传前校验，避免复用已丢失的文件生成无效记录）
-     */
-    private boolean objectExists(String objectName) {
-        if (StrUtil.isBlank(objectName)) {
-            return false;
-        }
-        try {
-            return localFileStorage.exists(objectName);
-        } catch (Exception e) {
-            log.warn("跨用户秒传对象不存在或不可访问 objectName={}", objectName, e);
-            return false;
-        }
     }
 
     /**
