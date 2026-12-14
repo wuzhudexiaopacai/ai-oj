@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.github.wuzhudexiaopacai.oj.api.dto.ContestProblemStatusDTO;
 import com.github.wuzhudexiaopacai.oj.api.feign.JudgeFeignClient;
-import com.github.wuzhudexiaopacai.oj.common.core.dto.LoginUser;
 import com.github.wuzhudexiaopacai.oj.common.core.enums.ContestStatusEnum;
 import com.github.wuzhudexiaopacai.oj.common.core.exception.Asserts;
 import com.github.wuzhudexiaopacai.oj.common.core.exception.BizException;
@@ -82,11 +81,6 @@ public class ContestServiceImpl implements ContestService {
      * 可见性：私有（需凭密码报名后才能看到题目）
      */
     private static final int AUTH_PRIVATE = 2;
-
-    /**
-     * 比赛管理权限标识（管理员不受题目可见性限制）
-     */
-    private static final String AUTHORITY_CONTEST_MANAGE = "contest:manage";
 
     /**
      * 比赛密码哈希器：库内只保存 BCrypt 哈希，不保存明文
@@ -187,11 +181,26 @@ public class ContestServiceImpl implements ContestService {
 
     @Override
     public ContestDetailVO detail(Long id) {
+        return buildDetail(id, false);
+    }
+
+    @Override
+    public ContestDetailVO detailForAdmin(Long id) {
+        return buildDetail(id, true);
+    }
+
+    /**
+     * 组装比赛详情
+     *
+     * @param id         比赛 ID
+     * @param includeAll 是否返回全部题目（仅管理端；前台开始前一律隐藏）
+     */
+    private ContestDetailVO buildDetail(Long id, boolean includeAll) {
         ContestDetailVO detailVO = loadDetail(id);
         // 报名人数/当前用户报名状态与用户相关，每次请求实时补全（不进入详情缓存）
         fillRegistration(id, detailVO);
-        // 题目可见性：开始前一律隐藏；私有赛还需先凭密码报名；管理员始终可见
-        if (!isContestAdmin() && isProblemHidden(detailVO)) {
+        // 题目可见性：开始前一律隐藏；私有赛还需先凭密码报名
+        if (!includeAll && isProblemHidden(detailVO)) {
             detailVO.setProblems(List.of());
         }
         // 比赛题目做题状态同样与用户相关，按 contestId 独立计算后实时补全
@@ -207,17 +216,15 @@ public class ContestServiceImpl implements ContestService {
                 .eq(ContestProblem::getContestId, contestId)
                 .eq(ContestProblem::getProblemId, problemId));
         Asserts.isTrue(bound != null && bound > 0, "该题目不属于本场比赛");
-        if (!isContestAdmin()) {
-            // 开始前一律不可读题，避免直接访问做题 URL 绕过比赛详情的题目隐藏
-            Asserts.isTrue(contest.getStartTime() == null || !LocalDateTime.now().isBefore(contest.getStartTime()),
-                    "比赛尚未开始，暂不能查看题目");
-            if (Integer.valueOf(AUTH_PRIVATE).equals(contest.getAuth())) {
-                Long registered = contestRegistrationMapper.selectCount(new LambdaQueryWrapper<ContestRegistration>()
-                        .eq(ContestRegistration::getContestId, contestId)
-                        .eq(ContestRegistration::getUserId, SecurityUtils.requireLogin().getId())
-                        .eq(ContestRegistration::getStatus, 1));
-                Asserts.isTrue(registered != null && registered > 0, "请先输入密码报名后查看题目");
-            }
+        // 开始前一律不可读题，避免直接访问做题 URL 绕过比赛详情的题目隐藏（管理员同样受限）
+        Asserts.isTrue(contest.getStartTime() == null || !LocalDateTime.now().isBefore(contest.getStartTime()),
+                "比赛尚未开始，暂不能查看题目");
+        if (Integer.valueOf(AUTH_PRIVATE).equals(contest.getAuth())) {
+            Long registered = contestRegistrationMapper.selectCount(new LambdaQueryWrapper<ContestRegistration>()
+                    .eq(ContestRegistration::getContestId, contestId)
+                    .eq(ContestRegistration::getUserId, SecurityUtils.requireLogin().getId())
+                    .eq(ContestRegistration::getStatus, 1));
+            Asserts.isTrue(registered != null && registered > 0, "请先输入密码报名后查看题目");
         }
         return problemService.detail(String.valueOf(problemId));
     }
@@ -234,14 +241,6 @@ public class ContestServiceImpl implements ContestService {
         }
         return Integer.valueOf(AUTH_PRIVATE).equals(detailVO.getAuth())
                 && !Boolean.TRUE.equals(detailVO.getRegistered());
-    }
-
-    /**
-     * 当前登录用户是否具备比赛管理权限
-     */
-    private boolean isContestAdmin() {
-        LoginUser loginUser = SecurityUtils.currentUser();
-        return loginUser != null && loginUser.hasAuthority(AUTHORITY_CONTEST_MANAGE);
     }
 
     /**

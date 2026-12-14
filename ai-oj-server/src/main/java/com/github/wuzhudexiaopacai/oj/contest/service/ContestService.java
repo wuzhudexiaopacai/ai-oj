@@ -44,10 +44,19 @@ public interface ContestService {
     ContestDetailVO detail(Long id);
 
     /**
+     * 管理端比赛详情（含全部题目，供后台编辑与题目绑定回显）
+     *
+     * @param id 比赛 ID
+     * @return 详情
+     */
+    ContestDetailVO detailForAdmin(Long id);
+
+    /**
      * 比赛题目详情（比赛页做题入口）
      *
-     * <p>校验题目确实绑定在该比赛下；比赛开始前拒绝访问，私有赛还需先报名；
-     * 管理员不受可见性限制。避免未开赛时绕过比赛详情通过公开题目接口提前读题。</p>
+     * <p>校验题目确实绑定在该比赛下；比赛开始前拒绝访问，私有赛还需先报名。
+     * 前台所有用户（含管理员）执行相同校验，管理员核对赛题请走管理端接口。
+     * 避免未开赛时绕过比赛详情通过公开题目接口提前读题。</p>
      *
      * @param contestId 比赛 ID
      * @param problemId 题目 ID

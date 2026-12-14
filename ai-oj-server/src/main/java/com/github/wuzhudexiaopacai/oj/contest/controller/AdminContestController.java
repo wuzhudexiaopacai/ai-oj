@@ -4,6 +4,7 @@ import com.github.wuzhudexiaopacai.oj.common.core.result.Result;
 import com.github.wuzhudexiaopacai.oj.contest.dto.ContestProblemBindDTO;
 import com.github.wuzhudexiaopacai.oj.contest.dto.ContestSaveDTO;
 import com.github.wuzhudexiaopacai.oj.contest.service.ContestService;
+import com.github.wuzhudexiaopacai.oj.contest.vo.ContestDetailVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -11,6 +12,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -32,6 +34,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminContestController {
 
     private final ContestService contestService;
+
+    @Operation(summary = "比赛详情（管理端）", description = "返回含全部已绑定题目的比赛详情，供后台编辑与题目绑定回显使用。前台比赛页对所有账号（含管理员）隐藏未开赛题目，管理员核对赛题请使用本接口。")
+    @GetMapping("/{id}/detail")
+    public Result<ContestDetailVO> detail(
+            @Parameter(description = "比赛 ID", required = true, example = "1") @PathVariable("id") Long id) {
+        return Result.ok(contestService.detailForAdmin(id));
+    }
 
     @Operation(summary = "新增比赛", description = "创建比赛，初始状态固定为 SCHEDULED（未开始），创建者取当前登录用户。结束时间必须晚于开始时间，封榜时间必须落在比赛时间范围内；私有赛（auth=2）必须设置密码。返回新增比赛 ID。")
     @PostMapping

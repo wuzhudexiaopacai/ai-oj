@@ -227,7 +227,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import {
-  bindContestProblem, createContest, deleteContest, getContestDetail,
+  bindContestProblem, createContest, deleteContest, getAdminContestDetail,
   pageContests, updateContest, adminPageProblems
 } from '@/api/modules/admin'
 import { formatTime } from '@/utils/format'
@@ -304,7 +304,7 @@ async function openEdit(row) {
     id: null, title: '', type: 0, timeRange: [], sealTime: null, auth: 1, password: '', hasPassword: false, description: ''
   })
   if (row) {
-    const detail = await getContestDetail(row.id)
+    const detail = await getAdminContestDetail(row.id)
     Object.assign(editForm, {
       id: detail.id,
       title: detail.title,
@@ -392,7 +392,7 @@ async function openProblems(row) {
 async function loadContestProblems() {
   problemsLoading.value = true
   try {
-    const detail = await getContestDetail(currentContest.value.id)
+    const detail = await getAdminContestDetail(currentContest.value.id)
     contestProblems.value = detail.problems || []
     currentContest.value = { ...currentContest.value, type: detail.type }
   } finally {

@@ -93,9 +93,9 @@ export function pageContests(params) {
   return request.get('/contest/page', { params })
 }
 
-/** 比赛详情（含题目列表，管理端回显/题目管理用） */
-export function getContestDetail(id) {
-  return request.get(`/contest/${id}`)
+/** 管理端比赛详情（含全部题目，未开赛也可用于编辑/绑题回显） */
+export function getAdminContestDetail(id) {
+  return request.get(`/contest/${id}/detail`)
 }
 
 export function createContest(data) {
